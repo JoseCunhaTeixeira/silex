@@ -25,8 +25,8 @@ TensorFlow isn't a dependency here at all -- see silex/__init__.py).
 Later migrated (alongside generation.py) to santiludo's public
 compute_rock_physics/compute_seismic_forward API instead of its low-level
 compiled modules plus our own gpdc subprocess call -- santiludo now owns
-the dispersion backend choice (`backend` below: "disba", pure-Python, no
-PATH dependency; or "gpdc", the Geopsy binary on PATH as before).
+the dispersion backend choice (`backend` below: "surf96", sigpipe-core, no
+PATH dependency; or "gpdc", the Geopsy binary on PATH).
 
 Run from the repo root: python experiments/grand_est/invert_qc.py
 
@@ -163,7 +163,7 @@ kk = 3  # Pe with suction (cf. Solazzi et al. 2021)
 ### SEISMIC CONSTANTS -----------------------------------------------------------------------------
 s = "frequency"  # Over frequencies mode
 wave = "R"  # Rayleigh (PSV) fundamental mode
-backend: Literal["gpdc", "disba"] = "disba"  # "disba" (pure-Python) or "gpdc" (needs PATH binary)
+backend: Literal["gpdc", "surf96"] = "surf96"  # "surf96" (sigpipe-core) or "gpdc" (PATH binary)
 
 d_freq = (max_freq - min_freq) / (N_freqs - 1)  # [Hz]
 ### -----------------------------------------------------------------------------------------------
@@ -171,7 +171,7 @@ d_freq = (max_freq - min_freq) / (N_freqs - 1)  # [Hz]
 if backend == "gpdc" and shutil.which("gpdc") is None:  # pyright: ignore[reportUnnecessaryComparison]
     print(
         "ERROR: backend='gpdc' but the 'gpdc' executable was not found on PATH "
-        "(https://www.geopsy.org). Install it, or use backend='disba' instead."
+        "(https://www.geopsy.org). Install it, or use backend='surf96' instead."
     )
     sys.exit(1)
 

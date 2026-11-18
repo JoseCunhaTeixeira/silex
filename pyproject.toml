@@ -21,7 +21,7 @@ dependencies = [
 # Only generation.py (synthetic training-data generation) and the
 # Grand_Est QC script need Santiludo's rock-physics forward model --
 # training/retraining/evaluation/inference don't.
-santiludo = ["santiludo"]
+santiludo = ["santiludo>=0.2.0"]
 
 # Only experiments/grand_est/plot_paper_figures.py's 3D cubes/slices (pyvista)
 # and its scientific colormap (cmcrameri) need these -- not part of base
@@ -45,15 +45,21 @@ silex = ["py.typed"]
 
 
 # -------------------------
-# Santiludo: prebuilt-wheel index
+# Santiludo and sigpipe-core (santiludo's dispersion curves): prebuilt-wheel indexes
 # -------------------------
 [[tool.uv.index]]
 name = "santiludo"
 url = "https://josecunhateixeira.github.io/santiludo/simple/"
 explicit = true
 
+[[tool.uv.index]]
+name = "sigpipe-core"
+url = "https://josecunhateixeira.github.io/sigpipe/simple/"
+explicit = true
+
 [tool.uv.sources]
 santiludo = { index = "santiludo" }
+sigpipe-core = { index = "sigpipe-core" }
 
 
 # -------------------------

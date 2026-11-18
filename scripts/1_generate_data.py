@@ -3,7 +3,7 @@
 profile) pairs, written under Paths.input/training_data/<site>/.
 
 Needs Santiludo built and installed (see repo README). Dispersion defaults
-to santiludo's pure-Python `disba` backend; pass
+to santiludo's `surf96` backend (sigpipe-core); pass
 `GenerationConfig(backend="gpdc", ...)` to use the Geopsy `gpdc` binary
 (https://www.geopsy.org) instead, which then must be on PATH.
 

@@ -69,17 +69,17 @@ on already-generated data.
 Two optional extras cover the rest:
 
 ```bash
-uv sync --extra santiludo      # synthetic training-data santiludo
+uv sync --extra santiludo       # synthetic training-data generation
 uv sync --extra paper_figures   # experiments/grand_est/plot_paper_figures.py
 ```
 
-`santiludo` pulls in [santiludo](https://github.com/JoseCunhaTeixeira/santiludo), a
-compiled Cython/C++ rock-physics package. Building it needs a C++ toolchain -- on
-Windows specifically, MSVC via Visual Studio Build Tools' "Desktop development with
-C++" workload; without it `uv sync --extra santiludo` fails with "Unable to find a
-compatible Visual Studio installation." Dispersion-curve computation defaults to
-santiludo's `disba` backend (pure Python, installed automatically as one of
-santiludo's own dependencies -- no extra setup). The `gpdc` CLI binary from
+`santiludo` pulls in [santiludo](https://github.com/JoseCunhaTeixeira/santiludo), the
+rock-physics forward model, and sigpipe-core, which computes its dispersion curves. Both
+install from prebuilt wheels on Windows (x64), Linux (x86_64) and macOS, CPython 3.10 to
+3.14, from the indexes `pyproject.toml` names. Elsewhere santiludo builds from source,
+which needs a C++ compiler (on Windows, MSVC: Visual Studio Build Tools' "Desktop
+development with C++" workload). Dispersion curves default to santiludo's `surf96`
+backend (sigpipe-core). The `gpdc` CLI binary from
 [Geopsy](https://www.geopsy.org) is only needed if you opt into the `gpdc` backend
 (`GenerationConfig(backend="gpdc")`), in which case it must be on `PATH`.
 

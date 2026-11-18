@@ -2,34 +2,20 @@
 forward-model them (Santiludo rock physics + dispersion), and write
 the (dispersion curve, tokenized profile) pairs data.py/vocab.py read.
 
-A typed port of 1_run_data_generation.py's core loop. Concrete fixes along
-the way: `n_models` is now a required parameter (the original had a
-literal `N_models = None`, which crashed `while i < N_models` on the very
-first iteration -- must have been a placeholder never filled in); the
-dispersion computation now goes through santiludo's public
-`compute_rock_physics`/`compute_seismic_forward` API instead of hand-rolling
-calls into its low-level compiled modules and our own `gpdc` subprocess
-call (santiludo now owns that, selectable via `GenerationConfig.backend`
--- `"disba"`, the default, is a pure-Python dependency of santiludo itself
-and needs no external binary; `"gpdc"` is still available opt-in and needs
-the Geopsy binary on PATH); and, as a side effect of that switch,
-`_forward_model` no longer passes `frac` as a single
-`config.frac * len(soils)` scalar into the Hertz-Mindlin frame computation
-(santiludo's low-level `hertzMindlin` indexes `fracs` per layer -- this was
-a pre-existing bug, confirmed against `invert_qc.py`'s own already-correct
-`fracs = [0.3] * len(soil_types)`) -- santiludo's `Layer.frac` is now set
-per layer instead.
+The forward model goes through santiludo's public
+`compute_rock_physics`/`compute_seismic_forward` API, the dispersion
+backend chosen by `GenerationConfig.backend`: `"surf96"`, the default,
+computed by sigpipe-core (a dependency of santiludo) with no external
+binary, or `"gpdc"`, which needs the Geopsy binary on PATH. Each layer
+carries `config.frac` on its own `Layer` (`Layer.frac`), as santiludo's
+Hertz-Mindlin frame computation takes the fractions layer by layer.
 
-Needs the optional `generation` extra (`uv sync --extra generation`),
-which pulls in `santiludo @ git+https://github.com/JoseCunhaTeixeira/santiludo.git`
--- kept out of the base dependencies since it's a compiled Cython/C++
-extension (building it needs a C++ toolchain; on Windows specifically,
-MSVC via Visual Studio Build Tools' "Desktop development with C++"
-workload -- without it the build fails with "Unable to find a compatible
-Visual Studio installation", same as it would for any other
-compiled-extension dependency). The santiludo import itself stays deferred
-to inside `_forward_model()` so that importing this module doesn't require
-the extra to be installed.
+Needs the optional `santiludo` extra (`uv sync --extra santiludo`), which
+installs santiludo and sigpipe-core from their prebuilt wheels (the readme
+lists the platforms; elsewhere santiludo builds from source, which needs a
+C++ compiler). The santiludo import stays deferred to inside
+`_forward_model()` so that importing this module doesn't require the
+extra to be installed.
 """
 
 from __future__ import annotations
@@ -119,11 +105,11 @@ class GenerationConfig:
     """Wave type: "R" for Rayleigh, "L" for Love."""
     frequency_domain: str = "frequency"
     """Sampling mode: "frequency" or "wavelength" (gpdc backend only --
-    santiludo's disba backend only supports frequency sampling)."""
+    santiludo's surf96 backend only supports frequency sampling)."""
 
-    backend: Literal["gpdc", "disba"] = "disba"
-    """Dispersion-curve computation backend. "disba" (default) is a
-    pure-Python dependency of santiludo itself -- no external binary
+    backend: Literal["gpdc", "surf96"] = "surf96"
+    """Dispersion-curve computation backend. "surf96" (default) is computed
+    by sigpipe-core, a dependency of santiludo itself -- no external binary
     needed. "gpdc" shells out to the Geopsy binary, which must be on
     PATH."""
 
@@ -276,7 +262,7 @@ def generate_samples(config: GenerationConfig, seed: int | None = None) -> list[
         raise RuntimeError(
             "GenerationConfig.backend='gpdc' but the 'gpdc' executable was not "
             "found on PATH (https://www.geopsy.org). Install it, or use "
-            "backend='disba' (the default) to avoid this dependency."
+            "backend='surf96' (the default) to avoid this dependency."
         )
 
     rng = random.Random(seed)
