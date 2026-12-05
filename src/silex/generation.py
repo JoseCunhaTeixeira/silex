@@ -57,8 +57,9 @@ class RockPhysicsConstants:
     the original's choice."""
 
 
-# santiludo's dispersion options as sigpipe computes the curves, which configs
-# written through santiludo name (GenerationConfig.from_dict).
+# santiludo's dispersion options as silex's curves are computed (the fundamental
+# Rayleigh mode, by frequency, sigpipe-core's surf96), which configs written
+# through santiludo name (GenerationConfig.from_dict).
 SANTILUDO_DISPERSION: dict[str, str] = {
     "backend": "surf96",
     "wave": "R",
@@ -112,10 +113,10 @@ class GenerationConfig:
         """The config `raw` holds, as asdict writes one (a dataset's
         params.json, a checkpoint's silex_params.json). One written through
         santiludo also names its dispersion's backend, wave, sampling and
-        modes: not read, as sigpipe computes the fundamental Rayleigh mode by
-        frequency with surf96 (the curves were that mode's however many were
-        computed); one naming another backend, wave or sampling is said in the
-        log."""
+        modes: not read, silex's curves being the fundamental Rayleigh mode's
+        (what its models learn from), by frequency, with surf96 (and they were
+        that mode's however many santiludo computed); one naming another
+        backend, wave or sampling is said in the log."""
         # JSON's lists, the config's tuples (soils, layer_weights, n_values).
         given: dict[str, Any] = {
             key: tuple(value) if isinstance(value, list) else value for key, value in raw.items()
@@ -124,7 +125,7 @@ class GenerationConfig:
         for key, computed in SANTILUDO_DISPERSION.items():
             if (value := given.pop(key, computed)) != computed:
                 logger.warning(
-                    "The config names %s %r; its curves are generated as sigpipe computes them: %r",
+                    "The config names %s %r; silex generates its curves with %r",
                     key,
                     value,
                     computed,
