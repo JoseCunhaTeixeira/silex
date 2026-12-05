@@ -1,21 +1,17 @@
 """Synthetic training-data generation: sample random soil profiles,
-forward-model them (Santiludo rock physics + dispersion), and write
-the (dispersion curve, tokenized profile) pairs data.py/vocab.py read.
+forward-model them (sigpipe's rock physics and dispersion forward), and
+write the (dispersion curve, tokenized profile) pairs data.py/vocab.py read.
 
-The forward model goes through santiludo's public
-`compute_rock_physics`/`compute_seismic_forward` API, the dispersion
-backend chosen by `GenerationConfig.backend`: `"surf96"`, the default,
-computed by sigpipe-core (a dependency of santiludo) with no external
-binary, or `"gpdc"`, which needs the Geopsy binary on PATH. Each layer
-carries `config.frac` on its own `Layer` (`Layer.frac`), as santiludo's
-Hertz-Mindlin frame computation takes the fractions layer by layer.
+The forward model is sigpipe's: each profile a `PetroModel`, its column's
+rock physics (van Genuchten's saturation, Hertz-Mindlin's frame,
+Biot-Gassmann's velocities, `config.frac` of every layer's contacts not
+slipping) over the substratum `config.under_layers`, and the fundamental
+Rayleigh mode's phase velocities at the config's frequencies, computed by
+sigpipe-core (surf96).
 
-Needs the optional `santiludo` extra (`uv sync --extra santiludo`), which
-installs santiludo and sigpipe-core from their prebuilt wheels (the readme
-lists the platforms; elsewhere santiludo builds from source, which needs a
-C++ compiler). The santiludo import stays deferred to inside
-`_forward_model()` so that importing this module doesn't require the
-extra to be installed.
+Needs the optional `generation` extra (`uv sync --extra generation`), which
+installs sigpipe. The sigpipe imports stay deferred to inside
+`forward_model()` so that importing this module doesn't require the extra.
 """
 
 from __future__ import annotations
@@ -23,10 +19,9 @@ from __future__ import annotations
 import json
 import logging
 import random
-import shutil
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -37,8 +32,8 @@ logger = logging.getLogger(__name__)
 
 @dataclass(slots=True, frozen=True)
 class RockPhysicsConstants:
-    """Grain/fluid mechanical properties Santiludo's rock-physics forward
-    model needs -- constant across all generated samples."""
+    """Grain/fluid mechanical properties the rock physics needs -- constant
+    across all generated samples."""
 
     rho_water: float = 1000.0
     rho_air: float = 1.0
@@ -57,8 +52,18 @@ class RockPhysicsConstants:
     rho_sand: float = 2600.0
 
     pressure_model: int = 3
-    """Santiludo's `kk`: 1=constant Pe, 2=Pe without suction, 3=Pe with
-    suction (Solazzi et al. 2021) -- kept at the original's choice."""
+    """The effective pressure on the frame (sigpipe's `kk`): 1=constant Pe,
+    2=Pe without suction, 3=Pe with suction (Solazzi et al. 2021) -- kept at
+    the original's choice."""
+
+
+# santiludo's dispersion options as sigpipe computes the curves, which configs
+# written through santiludo name (GenerationConfig.from_dict).
+SANTILUDO_DISPERSION: dict[str, str] = {
+    "backend": "surf96",
+    "wave": "R",
+    "frequency_domain": "frequency",
+}
 
 
 @dataclass(slots=True, frozen=True)
@@ -91,29 +96,41 @@ class GenerationConfig:
     """Give up shrinking dz below this and skip the sample."""
 
     under_layers: str = "5 2000 1000 2000\n0 4000 2000 2500\n"
-    """GPDC-format substratum layers under the generated soil column.
-    Kept as this string (rather than a list of santiludo.UnderLayer) so
-    that this module stays importable without santiludo installed, and so
-    params.json's on-disk format (read by invert_qc.py) doesn't change --
-    parsed into santiludo.UnderLayer inside _forward_model instead."""
+    """GPDC-format substratum layers under the generated soil column
+    (thickness vp vs rho a line, the last one's thickness 0, the
+    half-space), as params.json keeps them (read by invert_qc.py); parsed by
+    sigpipe's parse_under_layers."""
 
     d_freq: float = 1.0
     min_freq: float = 5.0
     max_freq: float = 100.0
-    n_modes: int = 1
-    wave: str = "R"
-    """Wave type: "R" for Rayleigh, "L" for Love."""
-    frequency_domain: str = "frequency"
-    """Sampling mode: "frequency" or "wavelength" (gpdc backend only --
-    santiludo's surf96 backend only supports frequency sampling)."""
-
-    backend: Literal["gpdc", "surf96"] = "surf96"
-    """Dispersion-curve computation backend. "surf96" (default) is computed
-    by sigpipe-core, a dependency of santiludo itself -- no external binary
-    needed. "gpdc" shells out to the Geopsy binary, which must be on
-    PATH."""
 
     rock_physics: RockPhysicsConstants = field(default_factory=RockPhysicsConstants)
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, Any]) -> GenerationConfig:
+        """The config `raw` holds, as asdict writes one (a dataset's
+        params.json, a checkpoint's silex_params.json). One written through
+        santiludo also names its dispersion's backend, wave, sampling and
+        modes: not read, as sigpipe computes the fundamental Rayleigh mode by
+        frequency with surf96 (the curves were that mode's however many were
+        computed); one naming another backend, wave or sampling is said in the
+        log."""
+        # JSON's lists, the config's tuples (soils, layer_weights, n_values).
+        given: dict[str, Any] = {
+            key: tuple(value) if isinstance(value, list) else value for key, value in raw.items()
+        }
+        given.pop("n_modes", None)
+        for key, computed in SANTILUDO_DISPERSION.items():
+            if (value := given.pop(key, computed)) != computed:
+                logger.warning(
+                    "The config names %s %r; its curves are generated as sigpipe computes them: %r",
+                    key,
+                    value,
+                    computed,
+                )
+        rock_physics = RockPhysicsConstants(**given.pop("rock_physics"))
+        return cls(**given, rock_physics=rock_physics)
 
 
 @dataclass(slots=True, frozen=True)
@@ -177,7 +194,7 @@ def _generate_thicknesses(
         return thicknesses
 
 
-def _forward_model(
+def forward_model(
     soils: list[str],
     thicknesses: list[float],
     n_values: list[int],
@@ -185,86 +202,62 @@ def _forward_model(
     dz: float,
     config: GenerationConfig,
 ) -> NDArray[np.float64]:
-    """Santiludo rock physics -> dispersion curve, for one soil profile at
-    one dz. Raises RuntimeError if the dispersion curve can't be resolved
-    at this dz (the caller retries at a finer dz)."""
-    # santiludo's compiled extension modules need a C++ toolchain to build
-    # (see the module docstring) -- an environment without one still fails
-    # to resolve this import even though it's a normal pyproject.toml
-    # dependency, hence the ignore rather than that being a real error here.
-    from santiludo import (  # pyright: ignore[reportMissingImports]
-        DispersionConfig,
-        FluidProperties,
-        GrainProperties,
-        Layer,
-        UnderLayer,
-        compute_rock_physics,
-        compute_seismic_forward,
+    """sigpipe's rock physics and dispersion forward for one soil profile at
+    one dz: the fundamental Rayleigh mode's phase velocities at the config's
+    frequencies. Raises RuntimeError if the curve can't be resolved at this
+    dz (the caller retries at a finer dz)."""
+    # Deferred: sigpipe is the optional `generation` extra (the module docstring).
+    from sigpipe.algorithms.inversion.rayleigh.petro.forward import (
+        fwd_petro_phase,
+        parse_under_layers,
     )
+    from sigpipe.base.coordinate import Coordinate
+    from sigpipe.base.petro_model import FluidProperties, GrainProperties, PetroModel, SoilType
+    from sigpipe_core import DispersionError
 
     rp = config.rock_physics
-    layers = [
-        Layer(soiltype=soil, thickness=thickness, N=n, frac=config.frac)
-        for soil, thickness, n in zip(soils, thicknesses, n_values, strict=True)
-    ]
-    rock_physics = compute_rock_physics(
-        layers,
-        WT=water_table_depth,
-        dz=dz,
-        kk=rp.pressure_model,
-        grain_properties=GrainProperties(
-            mu_clay=rp.mu_clay,
-            mu_silt=rp.mu_silt,
-            mu_sand=rp.mu_sand,
-            k_clay=rp.k_clay,
-            k_silt=rp.k_silt,
-            k_sand=rp.k_sand,
-            rho_clay=rp.rho_clay,
-            rho_silt=rp.rho_silt,
-            rho_sand=rp.rho_sand,
-        ),
-        fluid_properties=FluidProperties(
-            rhow=rp.rho_water, rhoa=rp.rho_air, kw=rp.k_water, ka=rp.k_air
-        ),
-        g=rp.gravity,
+    profile = PetroModel(
+        soils=tuple(SoilType(soil) for soil in soils),
+        thicknesses=tuple(thicknesses),
+        Ns=tuple(n_values),
+        water_table_depth=water_table_depth,
+        position=Coordinate(x=0.0, y=0.0, z=0.0),
     )
-
-    # config.under_layers stays the GPDC-format string (see its docstring)
-    # -- parsed into santiludo.UnderLayer here, where the deferred
-    # santiludo import already lives.
-    under_layers = tuple(
-        UnderLayer(*(float(v) for v in line.split()))
-        for line in config.under_layers.splitlines()
-        if line.strip()
-    )
-
     n_freqs = int((config.max_freq - config.min_freq) / config.d_freq) + 1
-    dispersion = DispersionConfig(
-        nf=n_freqs,
-        df=config.d_freq,
-        min_f=config.min_freq,
-        n_modes=config.n_modes,
-        wave=config.wave,
-        mode=config.frequency_domain,
-        backend=config.backend,
-    )
-
-    result = compute_seismic_forward(rock_physics, under_layers=under_layers, dispersion=dispersion)
-    if not result.dispersion_data:
-        raise RuntimeError("no dispersion mode resolved at this dz")
-    return np.asarray(result.dispersion_data[0][:, 1], dtype=np.float64)
+    try:
+        curve = fwd_petro_phase(
+            profile,
+            0,
+            config.min_freq + config.d_freq * np.arange(n_freqs),
+            under_layers=parse_under_layers(config.under_layers),
+            dz=dz,
+            kk=rp.pressure_model,
+            frac=config.frac,
+            grain_properties=GrainProperties(
+                mu_clay=rp.mu_clay,
+                mu_silt=rp.mu_silt,
+                mu_sand=rp.mu_sand,
+                k_clay=rp.k_clay,
+                k_silt=rp.k_silt,
+                k_sand=rp.k_sand,
+                rho_clay=rp.rho_clay,
+                rho_silt=rp.rho_silt,
+                rho_sand=rp.rho_sand,
+            ),
+            fluid_properties=FluidProperties(
+                rhow=rp.rho_water, rhoa=rp.rho_air, kw=rp.k_water, ka=rp.k_air
+            ),
+            g=rp.gravity,
+        )
+    except DispersionError as error:
+        raise RuntimeError(f"no dispersion curve resolved at dz {dz}") from error
+    velocities = np.asarray(curve.vs, dtype=np.float64)
+    if not np.isfinite(velocities).all():
+        raise RuntimeError(f"the fundamental mode not resolved at every frequency at dz {dz}")
+    return velocities
 
 
 def generate_samples(config: GenerationConfig, seed: int | None = None) -> list[GeneratedSample]:
-    # Fail fast rather than letting every sample burn through the dz-shrink
-    # retry loop below for a cause (missing binary) more dz won't fix.
-    if config.backend == "gpdc" and shutil.which("gpdc") is None:
-        raise RuntimeError(
-            "GenerationConfig.backend='gpdc' but the 'gpdc' executable was not "
-            "found on PATH (https://www.geopsy.org). Install it, or use "
-            "backend='surf96' (the default) to avoid this dependency."
-        )
-
     rng = random.Random(seed)
     samples: list[GeneratedSample] = []
 
@@ -283,7 +276,7 @@ def generate_samples(config: GenerationConfig, seed: int | None = None) -> list[
             curve: NDArray[np.float64] | None = None
             while curve is None:
                 try:
-                    curve = _forward_model(
+                    curve = forward_model(
                         soils, thicknesses, n_values, water_table_depth, dz, config
                     )
                 except RuntimeError:
@@ -379,7 +372,6 @@ def save_dataset(samples: list[GeneratedSample], config: GenerationConfig, out_d
         "N_freqs": all_curves.shape[1],
         "min_vel": float(all_curves.min()),
         "max_vel": float(all_curves.max()),
-        "n_modes": config.n_modes,
         "under_layers": config.under_layers,
         "N_under_layers": config.under_layers.count("\n"),
         "dz": config.dz,

@@ -1,5 +1,5 @@
 """Grand_Est site QC pipeline: run the trained model on real field
-dispersion curves, then Santiludo rock physics + dispersion re-forward-model
+dispersion curves, then sigpipe's rock physics and dispersion forward re-model
 the decoded soil profile to check how well it reproduces the observed curve
 (RMS/NRMS), writing per-profile depth sections (soil, N, WT, h, Sw, Swe,
 mus, Ks, rhos, nus, Kf, rhof, rhob, Km, mum, Vp, Vs, Vr) that
@@ -14,19 +14,16 @@ porting: the checkpoint is loaded via silex.checkpoint.load_checkpoint +
 silex.decoding.decode instead of unpickling a `Transformer` instance
 (pickle.load can't deserialize that class any more -- it doesn't exist in
 this codebase; a checkpoint saved by scripts/2_train.py or migrated with
-sigpipe's experiments/silex/export_legacy_model.py is required now); the
-gpdc subprocess call no longer uses shell=True; a missing `rhob_z =
+sigpipe's experiments/silex/export_legacy_model.py is required now); a missing `rhob_z =
 rhob_z[::factor]` (every other per-depth array on either side of it in
 the original was resliced, this one silently wasn't) and a bare `sys.exit`
 (no parens -- a no-op, not an exit) are fixed; the TensorFlow-specific
 "run on CPUs" block is dropped (this repo runs on a torch backend, and
 TensorFlow isn't a dependency here at all -- see silex/__init__.py).
 
-Later migrated (alongside generation.py) to santiludo's public
-compute_rock_physics/compute_seismic_forward API instead of its low-level
-compiled modules plus our own gpdc subprocess call -- santiludo now owns
-the dispersion backend choice (`backend` below: "surf96", sigpipe-core, no
-PATH dependency; or "gpdc", the Geopsy binary on PATH).
+Later moved (alongside generation.py) onto sigpipe's rock physics and
+dispersion forward (rock_physics, fwd_petro_phase): the fundamental Rayleigh
+mode, by sigpipe-core's surf96, with no binary on PATH.
 
 Run from the repo root: python experiments/grand_est/invert_qc.py
 
@@ -35,29 +32,17 @@ License : SNCF Reseau, UMR 7619 METIS, Sorbonne Universite
 """
 
 import json
-import shutil
 import sys
-from typing import Literal
 
 import numpy as np
 import pandas as pd
 from _legacy_utils import resample_legacy as resamp
-
-# santiludo's compiled extension modules need a C++ toolchain to build
-# (see generation.py's module docstring) -- an environment without one
-# still fails to resolve this import even though it's a normal optional
-# dependency (`uv sync --extra generation`), hence the ignore rather than
-# that being a real error here.
-from santiludo import (  # pyright: ignore[reportMissingImports]
-    DispersionConfig,
-    FluidProperties,
-    GrainProperties,
-    Layer,
-    UnderLayer,
-    compute_rock_physics,
-    compute_seismic_forward,
-)
 from scipy.signal import savgol_filter
+from sigpipe.algorithms.inversion.rayleigh.petro.forward import fwd_petro_phase, parse_under_layers
+from sigpipe.algorithms.inversion.rayleigh.petro.rock_physics import rock_physics
+from sigpipe.base.coordinate import Coordinate
+from sigpipe.base.petro_model import FluidProperties, GrainProperties, PetroModel, SoilType
+from sigpipe_core import DispersionError
 from tqdm import tqdm
 
 from silex.checkpoint import load_checkpoint
@@ -77,7 +62,7 @@ dx = 3  # Distance between the dispersion curves [m]
 
 ### LOAD MODEL ------------------------------------------------------------------------------------
 print(f"\nLoading checkpoint: {paths.models}/{model_id}")
-model, checkpoint_params = load_checkpoint(paths.models / model_id)
+model, checkpoint_params, vocab = load_checkpoint(paths.models / model_id)
 ### -----------------------------------------------------------------------------------------------
 
 
@@ -103,37 +88,26 @@ max_vel = checkpoint_params.max_vel
 N_freqs = checkpoint_params.n_freqs
 print(f"\n{min_freq = }, {max_freq = }, {min_vel = }, {max_vel = }")
 
-word_to_index = checkpoint_params.word_to_index
-index_to_word = checkpoint_params.index_to_word
+word_to_index = vocab.word_to_index
+index_to_word = vocab.index_to_word
 len_output_seq = checkpoint_params.output_seq_length
 start_id = word_to_index["[START]"]
 end_id = word_to_index["[END]"]
 pad_id = word_to_index["[PAD]"]
 
-# Generation-time params (rock physics/gpdc), not part of checkpoint.py's
+# Generation-time params (rock physics, substratum), not part of checkpoint.py's
 # trimmed inference-only format -- read from the training data's own
 # params.json instead (produced by generation.py's save_dataset).
 with (paths.input / "training_data" / site / "params.json").open() as f:
     data_params = json.load(f)
 
-# Under layers -- params.json still stores these in GPDC-format string form
-# (generation.py kept that format for back-compat with datasets generated
-# before santiludo's backend switch); parsed once here into UnderLayer,
-# loop-invariant across all profiles/files below.
-under_layers = tuple(
-    UnderLayer(*(float(v) for v in line.split()))
-    for line in data_params["under_layers"].splitlines()
-    if line.strip()
-)
+# Under layers -- params.json stores these in GPDC-format string form;
+# parsed once here, loop-invariant across all profiles/files below.
+under_layers = parse_under_layers(data_params["under_layers"])
 
 # Geometry and discretisation of the medium
 dz_origin = data_params["dz"]  # Depth sample interval [m]
 dz = dz_origin
-# compute_rock_physics fixes its internal top_surface_level == dz, which
-# always holds here too (generation.py's params.json sets both to the same
-# config.dz) -- no separate top_surface_level tracking needed any more.
-
-n_modes = data_params["n_modes"]  # Number of modes to compute
 ### -----------------------------------------------------------------------------------------------
 
 
@@ -157,23 +131,27 @@ rho_sand = 2600.0
 
 # Three possible RP models:
 kk = 3  # Pe with suction (cf. Solazzi et al. 2021)
+
+grains = GrainProperties(
+    mu_clay=mu_clay,
+    mu_silt=mu_silt,
+    mu_sand=mu_sand,
+    k_clay=k_clay,
+    k_silt=k_silt,
+    k_sand=k_sand,
+    rho_clay=rho_clay,
+    rho_silt=rho_silt,
+    rho_sand=rho_sand,
+)
+fluids = FluidProperties(rhow=rhow, rhoa=rhoa, kw=kw, ka=ka)
 ### -----------------------------------------------------------------------------------------------
 
 
 ### SEISMIC CONSTANTS -----------------------------------------------------------------------------
-s = "frequency"  # Over frequencies mode
-wave = "R"  # Rayleigh (PSV) fundamental mode
-backend: Literal["gpdc", "surf96"] = "surf96"  # "surf96" (sigpipe-core) or "gpdc" (PATH binary)
-
+# The fundamental Rayleigh mode, at the checkpoint's frequencies
 d_freq = (max_freq - min_freq) / (N_freqs - 1)  # [Hz]
+fs = min_freq + d_freq * np.arange(N_freqs)
 ### -----------------------------------------------------------------------------------------------
-
-if backend == "gpdc" and shutil.which("gpdc") is None:  # pyright: ignore[reportUnnecessaryComparison]
-    print(
-        "ERROR: backend='gpdc' but the 'gpdc' executable was not found on PATH "
-        "(https://www.geopsy.org). Install it, or use backend='surf96' instead."
-    )
-    sys.exit(1)
 
 
 for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), desc="Profiles", colour="green"):
@@ -249,7 +227,7 @@ for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), d
             input_seq = Vr_obs
 
             decoded_ids = decode(
-                model, input_seq, checkpoint_params.forbidden_tokens, start_id, end_id, pad_id, len_output_seq
+                model, input_seq, vocab.forbidden_tokens, start_id, end_id, pad_id, len_output_seq
             )
 
             decoded_GM = [index_to_word[idx] for idx in decoded_ids]
@@ -274,42 +252,40 @@ for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), d
             ### ---------------------------------------------------------------------------------------
 
             #### ROCK PHYSICS + SEISMIC FWD MODELING -------------------------------------------------
-            layers = [
-                Layer(soiltype=soil, thickness=thickness, N=n, frac=frac)
-                for soil, thickness, n in zip(soil_types, GM_thicknesses, Ns, strict=True)
-            ]
-            rock_physics = compute_rock_physics(
-                layers,
-                WT=WT,
+            petro_model = PetroModel(
+                soils=tuple(SoilType(soil) for soil in soil_types),
+                thicknesses=tuple(GM_thicknesses),
+                Ns=tuple(round(n) for n in Ns),
+                water_table_depth=WT,
+                position=Coordinate(x=0.0, y=0.0, z=0.0),
+            )
+            column = rock_physics(
+                petro_model,
                 dz=dz,
                 kk=kk,
-                grain_properties=GrainProperties(
-                    mu_clay=mu_clay,
-                    mu_silt=mu_silt,
-                    mu_sand=mu_sand,
-                    k_clay=k_clay,
-                    k_silt=k_silt,
-                    k_sand=k_sand,
-                    rho_clay=rho_clay,
-                    rho_silt=rho_silt,
-                    rho_sand=rho_sand,
-                ),
-                fluid_properties=FluidProperties(rhow=rhow, rhoa=rhoa, kw=kw, ka=ka),
+                frac=frac,
+                grain_properties=grains,
+                fluid_properties=fluids,
                 g=g,
             )
 
-            dispersion = DispersionConfig(
-                nf=N_freqs, df=d_freq, min_f=min_freq, n_modes=n_modes, wave=wave, mode=s, backend=backend
-            )
-
             try:
-                result = compute_seismic_forward(rock_physics, under_layers=under_layers, dispersion=dispersion)
-                if not result.dispersion_data:
-                    raise RuntimeError("no dispersion mode resolved at this dz")
-                # n_modes carries over into the *next* iteration's DispersionConfig
-                # (can be lower than what was requested if the frequency range is too small).
-                dispersion_data, n_modes = result.dispersion_data, result.n_modes
-            except RuntimeError as e:
+                curve = fwd_petro_phase(
+                    petro_model,
+                    0,
+                    fs,
+                    under_layers=under_layers,
+                    dz=dz,
+                    kk=kk,
+                    frac=frac,
+                    grain_properties=grains,
+                    fluid_properties=fluids,
+                    g=g,
+                )
+                if not np.isfinite(curve.vs).all():
+                    raise DispersionError("the fundamental mode not resolved at every frequency")
+                dispersion_data = [np.column_stack((curve.fs, curve.vs))]
+            except DispersionError as e:
                 print(f"\nERROR during dispersion computation: {e}")
                 print("Used parameters:")
                 print(f"{soil_types = }")
@@ -331,21 +307,21 @@ for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), d
             nrms = rms / (np.max(Vr_obs_comp) - np.min(Vr_obs_comp))
 
             factor = int(dz_origin / dz)
-            zs = rock_physics.zs[::factor]
-            h_z = rock_physics.hs[::factor]
-            Sw_z = rock_physics.Sws[::factor]
-            Swe_z = rock_physics.Swes[::factor]
-            mus_z = rock_physics.mus
-            Ks_z = rock_physics.ks
-            rhos_z = rock_physics.rhos
-            nus_z = rock_physics.nus
-            Kf_z = rock_physics.kfs[::factor]
-            rhof_z = rock_physics.rhofs[::factor]
-            rhob_z = rock_physics.rhobs[::factor]
-            Km_z = rock_physics.KHMs[::factor]
-            mum_z = rock_physics.muHMs[::factor]
-            Vp_z = rock_physics.VPs[::factor]
-            Vs_z = rock_physics.VSs[::factor]
+            zs = column.zs[::factor]
+            h_z = column.hs[::factor]
+            Sw_z = column.Sws[::factor]
+            Swe_z = column.Swes[::factor]
+            mus_z = column.mus
+            Ks_z = column.ks
+            rhos_z = column.rhos
+            nus_z = column.nus
+            Kf_z = column.kfs[::factor]
+            rhof_z = column.rhofs[::factor]
+            rhob_z = column.rhobs[::factor]
+            Km_z = column.KHMs[::factor]
+            mum_z = column.muHMs[::factor]
+            Vp_z = column.VPs[::factor]
+            Vs_z = column.VSs[::factor]
 
             thick_zx.append(GM_thicknesses)
             soil_zx.append(soil_types)

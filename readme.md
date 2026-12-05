@@ -2,7 +2,7 @@
 
 [![DOI](https://img.shields.io/badge/DOI-10.1029%2F2025GL114852-blue)](https://doi.org/10.1029/2025GL114852)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Python >=3.10](https://img.shields.io/badge/Python-%3E%3D3.10-blue.svg)](pyproject.toml)
+[![Python 3.14](https://img.shields.io/badge/Python-3.14-blue.svg)](pyproject.toml)
 
 ![Git_NLP_Passive](https://github.com/user-attachments/assets/a6935f75-98c6-4dba-aeee-8822e8e33ee0)
 
@@ -45,6 +45,8 @@ experiments/grand_est/  Site-specific QC and paper-figure scripts for the
                      Grand_Est field site -- light cleanup only, not held
                      to the same bar as src/silex/
 models/              Trained checkpoints (tracked in git)
+tests/               The generation's tests: its curves against santiludo's,
+                     pinned before sigpipe took its rock physics over
 input/, output/      Training data and run outputs (gitignored)
 ```
 
@@ -56,7 +58,7 @@ inference-only `SilexModel` for production use -- a checkpoint saved here with
 
 ## Setup
 
-Requires Python >=3.10 and [uv](https://docs.astral.sh/uv/).
+Requires Python 3.14 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync
@@ -69,19 +71,14 @@ on already-generated data.
 Two optional extras cover the rest:
 
 ```bash
-uv sync --extra santiludo       # synthetic training-data generation
+uv sync --extra generation      # synthetic training data, the Grand_Est QC
 uv sync --extra paper_figures   # experiments/grand_est/plot_paper_figures.py
 ```
 
-`santiludo` pulls in [santiludo](https://github.com/JoseCunhaTeixeira/santiludo), the
-rock-physics forward model, and sigpipe-core, which computes its dispersion curves. Both
-install from prebuilt wheels on Windows (x64), Linux (x86_64) and macOS, CPython 3.10 to
-3.14, from the indexes `pyproject.toml` names. Elsewhere santiludo builds from source,
-which needs a C++ compiler (on Windows, MSVC: Visual Studio Build Tools' "Desktop
-development with C++" workload). Dispersion curves default to santiludo's `surf96`
-backend (sigpipe-core). The `gpdc` CLI binary from
-[Geopsy](https://www.geopsy.org) is only needed if you opt into the `gpdc` backend
-(`GenerationConfig(backend="gpdc")`), in which case it must be on `PATH`.
+`generation` pulls in [sigpipe](https://github.com/JoseCunhaTeixeira/sigpipe): its rock
+physics (Solazzi et al., 2021: van Genuchten's saturation, Hertz-Mindlin's frame,
+Biot-Gassmann's velocities) and its dispersion forward, the fundamental Rayleigh mode by
+sigpipe-core's surf96, which installs from prebuilt wheels.
 
 ## Configuration
 
@@ -125,9 +122,10 @@ Type checking and linting run via `npx`/`uvx` rather than as project dependencie
 (matching this project's other repos):
 
 ```bash
-npx --yes pyright         # strict type checking (src/, scripts/, experiments/)
+npx --yes pyright         # strict type checking (src/, scripts/, experiments/, tests/)
 uvx ruff check .
 uvx ruff format .
+uv run pytest             # the generation's tests (the generation extra)
 ```
 
 ## License

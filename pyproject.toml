@@ -1,7 +1,7 @@
 [project]
 name = "silex"
 version = "1.0.0"
-requires-python = ">=3.10,<3.15"
+requires-python = ">=3.14,<3.15"
 license = "MIT"
 authors = [
     { name = "J. Cunha Teixeira", email = "jose.cunha-teixeira@protonmail.com" },
@@ -19,9 +19,10 @@ dependencies = [
 
 [project.optional-dependencies]
 # Only generation.py (synthetic training-data generation) and the
-# Grand_Est QC script need Santiludo's rock-physics forward model --
-# training/retraining/evaluation/inference don't.
-santiludo = ["santiludo>=0.2.0"]
+# Grand_Est QC script need sigpipe's rock physics and dispersion forward --
+# training/retraining/evaluation/inference don't. From GitHub, as PAC and
+# PACo take it.
+generation = ["sigpipe @ git+https://github.com/JoseCunhaTeixeira/sigpipe"]
 
 # Only experiments/grand_est/plot_paper_figures.py's 3D cubes/slices (pyvista)
 # and its scientific colormap (cmcrameri) need these -- not part of base
@@ -29,6 +30,9 @@ santiludo = ["santiludo>=0.2.0"]
 # actually installable before this was added (a pre-existing gap, not a
 # regression: the original script had the same unmet imports).
 paper_figures = ["pyvista", "cmcrameri"]
+
+[dependency-groups]
+dev = ["pytest"]
 
 [build-system]
 requires = ["setuptools>=61"]
@@ -45,31 +49,13 @@ silex = ["py.typed"]
 
 
 # -------------------------
-# Santiludo and sigpipe-core (santiludo's dispersion curves): prebuilt-wheel indexes
-# -------------------------
-[[tool.uv.index]]
-name = "santiludo"
-url = "https://josecunhateixeira.github.io/santiludo/simple/"
-explicit = true
-
-[[tool.uv.index]]
-name = "sigpipe-core"
-url = "https://josecunhateixeira.github.io/sigpipe/simple/"
-explicit = true
-
-[tool.uv.sources]
-santiludo = { index = "santiludo" }
-sigpipe-core = { index = "sigpipe-core" }
-
-
-# -------------------------
 # Pyright configuration
 # -------------------------
 [tool.pyright]
-pythonVersion = "3.10"
+pythonVersion = "3.14"
 typeCheckingMode = "strict"
 
-include = ["src", "scripts", "experiments"]
+include = ["src", "scripts", "experiments", "tests"]
 
 exclude = [
     "**/__pycache__",
@@ -97,7 +83,7 @@ reportUnnecessaryIsInstance = false
 # Ruff configuration
 # -------------------------
 [tool.ruff]
-target-version = "py310"
+target-version = "py314"
 line-length = 100
 src = ["src"]
 

@@ -26,7 +26,7 @@ from typing import cast
 
 import keras
 
-from silex.generation import GenerationConfig, RockPhysicsConstants
+from silex.generation import GenerationConfig
 
 
 @dataclass(slots=True, frozen=True)
@@ -75,11 +75,7 @@ def load_checkpoint(checkpoint_dir: Path) -> tuple[keras.Model, CheckpointParams
     model = cast("keras.Model", keras.saving.load_model(checkpoint_dir / "silex.keras"))
 
     raw_params = json.loads((checkpoint_dir / "silex_params.json").read_text())
-    raw_generation_config = dict(raw_params["generation_config"])
-    generation_config = GenerationConfig(
-        **{k: v for k, v in raw_generation_config.items() if k != "rock_physics"},
-        rock_physics=RockPhysicsConstants(**raw_generation_config["rock_physics"]),
-    )
+    generation_config = GenerationConfig.from_dict(raw_params["generation_config"])
     params = CheckpointParams(
         min_freq=raw_params["min_freq"],
         max_freq=raw_params["max_freq"],

@@ -11,7 +11,7 @@ import logging
 from silex.checkpoint import CheckpointParams, VocabData, save_checkpoint
 from silex.config import Paths
 from silex.data import Dataset, load_dataset
-from silex.generation import GenerationConfig, RockPhysicsConstants
+from silex.generation import GenerationConfig
 from silex.model import ModelConfig, build_model
 from silex.training import plot_history, train
 from silex.vocab import VocabParams, build_forbidden_tokens, build_index, build_vocab
@@ -86,11 +86,7 @@ def run() -> None:
     # data was generated from (see generation.py's save_dataset); reconstruct it
     # rather than re-deriving generation-time fields (under_layers, dz, ...) by
     # hand here, so the checkpoint records what was actually used, not a guess.
-    raw_generation_config = dict(data_params["generation_config"])
-    generation_config = GenerationConfig(
-        **{k: v for k, v in raw_generation_config.items() if k != "rock_physics"},
-        rock_physics=RockPhysicsConstants(**raw_generation_config["rock_physics"]),
-    )
+    generation_config = GenerationConfig.from_dict(data_params["generation_config"])
 
     checkpoint_params = CheckpointParams(
         min_freq=min_freq,
