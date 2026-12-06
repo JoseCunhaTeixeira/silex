@@ -214,10 +214,13 @@ def forward_model(
         silex_rock_physics,
         text_column,
     )
+    from sigpipe.objects.coordinate import Coordinate
     from sigpipe.objects.petro_model import PetroModel, SoilType
     from sigpipe_core import DispersionError
 
     profile = PetroModel(
+        # A profile drawn for training stands nowhere: at the origin, its surface at elevation 0.
+        position=Coordinate(x=0.0, y=0.0, z=0.0),
         thicknesses=np.asarray(thicknesses),
         soils=tuple(SoilType(soil) for soil in soils),
         coordination_numbers=np.asarray(n_values),

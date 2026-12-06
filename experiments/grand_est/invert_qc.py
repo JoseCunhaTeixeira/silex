@@ -41,6 +41,7 @@ from scipy.signal import savgol_filter
 from sigpipe.algorithms.forward.petro import fwd_petro_phase
 from sigpipe.algorithms.forward.rock_physics import rock_physics
 from sigpipe.algorithms.inversion.petro.silex_catalog import text_column
+from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.petro_model import PetroModel, SoilType
 from sigpipe.objects.rock_physics import RockPhysics
 from sigpipe_core import DispersionError
@@ -225,6 +226,7 @@ for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), d
 
             #### ROCK PHYSICS + SEISMIC FWD MODELING -------------------------------------------------
             petro_model = PetroModel(
+                position=Coordinate(x=0.0, y=0.0, z=0.0),  # its profile alone: at the origin
                 thicknesses=np.asarray(GM_thicknesses, dtype=np.float64),
                 soils=tuple(SoilType(soil) for soil in soil_types),
                 coordination_numbers=np.asarray(Ns, dtype=np.float64),
