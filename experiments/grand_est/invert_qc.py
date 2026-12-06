@@ -236,9 +236,9 @@ for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), d
 
             try:
                 curve = fwd_petro_phase(petro_model, 0, fs, dz=dz, constants=constants)
-                if not np.isfinite(curve.vs).all():
+                if not np.isfinite(curve.velocities).all():
                     raise DispersionError("the fundamental mode not resolved at every frequency")
-                dispersion_data = [np.column_stack((curve.fs, curve.vs))]
+                dispersion_data = [np.column_stack((curve.frequencies, curve.velocities))]
             except DispersionError as e:
                 print(f"\nERROR during dispersion computation: {e}")
                 print("Used parameters:")

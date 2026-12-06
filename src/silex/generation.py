@@ -236,7 +236,7 @@ def forward_model(
         )
     except DispersionError:
         return None
-    velocities = np.asarray(curve.vs, dtype=np.float64)
+    velocities = np.asarray(curve.velocities, dtype=np.float64)
     return velocities if np.isfinite(velocities).all() else None
 
 
