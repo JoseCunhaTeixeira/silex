@@ -40,8 +40,8 @@ from _legacy_utils import resample_legacy as resamp
 from scipy.signal import savgol_filter
 from sigpipe.algorithms.inversion.rayleigh.petro.forward import fwd_petro_phase, parse_under_layers
 from sigpipe.algorithms.inversion.rayleigh.petro.rock_physics import rock_physics
-from sigpipe.base.coordinate import Coordinate
 from sigpipe.base.petro_model import FluidProperties, GrainProperties, PetroModel, SoilType
+from sigpipe.objects.coordinate import Coordinate
 from sigpipe_core import DispersionError
 from tqdm import tqdm
 

@@ -212,8 +212,8 @@ def forward_model(
         fwd_petro_phase,
         parse_under_layers,
     )
-    from sigpipe.base.coordinate import Coordinate
     from sigpipe.base.petro_model import FluidProperties, GrainProperties, PetroModel, SoilType
+    from sigpipe.objects.coordinate import Coordinate
     from sigpipe_core import DispersionError
 
     rp = config.rock_physics
