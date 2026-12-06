@@ -38,10 +38,11 @@ import numpy as np
 import pandas as pd
 from _legacy_utils import resample_legacy as resamp
 from scipy.signal import savgol_filter
-from sigpipe.algorithms.inversion.rayleigh.petro.forward import fwd_petro_phase, parse_under_layers
+from sigpipe.algorithms.inversion.rayleigh.petro.forward import fwd_petro_phase
 from sigpipe.algorithms.inversion.rayleigh.petro.rock_physics import rock_physics
-from sigpipe.base.petro_model import FluidProperties, GrainProperties, PetroModel, SoilType
-from sigpipe.objects.coordinate import Coordinate
+from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import text_column
+from sigpipe.objects.petro_model import PetroModel, SoilType
+from sigpipe.objects.rock_physics import RockPhysics
 from sigpipe_core import DispersionError
 from tqdm import tqdm
 
@@ -102,8 +103,8 @@ with (paths.input / "training_data" / site / "params.json").open() as f:
     data_params = json.load(f)
 
 # Under layers -- params.json stores these in GPDC-format string form;
-# parsed once here, loop-invariant across all profiles/files below.
-under_layers = parse_under_layers(data_params["under_layers"])
+# read once here, loop-invariant across all profiles/files below.
+under = text_column(data_params["under_layers"])
 
 # Geometry and discretisation of the medium
 dz_origin = data_params["dz"]  # Depth sample interval [m]
@@ -112,38 +113,9 @@ dz = dz_origin
 
 
 ### ROCK PHYSICS CONSTANTS ------------------------------------------------------------------------
-rhow = 1000.0  # Water density [Kg/m3]
-rhoa = 1.0  # Air density [Kg/m3]
-kw = 2.3e9  # Water bulk modulus [Pa]
-ka = 1.01e5  # Air bulk modulus [Pa]
-g = 9.82  # Gravity acceleration [m/s2]
-
-# Grains/agregate mechanical properties
-mu_clay = 6.8  # Shear moduli [GPa]
-mu_silt = 45.0
-mu_sand = 45.0
-k_clay = 25.0  # Bulk moduli [GPa]
-k_silt = 37.0
-k_sand = 37.0
-rho_clay = 2580.0  # Density [kg/m3]
-rho_silt = 2600.0
-rho_sand = 2600.0
-
-# Three possible RP models:
-kk = 3  # Pe with suction (cf. Solazzi et al. 2021)
-
-grains = GrainProperties(
-    mu_clay=mu_clay,
-    mu_silt=mu_silt,
-    mu_sand=mu_sand,
-    k_clay=k_clay,
-    k_silt=k_silt,
-    k_sand=k_sand,
-    rho_clay=rho_clay,
-    rho_silt=rho_silt,
-    rho_sand=rho_sand,
-)
-fluids = FluidProperties(rhow=rhow, rhoa=rhoa, kw=kw, ka=ka)
+# sigpipe's (Solazzi et al. 2021), in SI units: the grains' and fluids' moduli and densities, the
+# gravity, and the effective pressure with suction.
+constants = RockPhysics()
 ### -----------------------------------------------------------------------------------------------
 
 
@@ -253,35 +225,17 @@ for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), d
 
             #### ROCK PHYSICS + SEISMIC FWD MODELING -------------------------------------------------
             petro_model = PetroModel(
-                soils=tuple(SoilType(soil) for soil in soil_types),
-                thicknesses=tuple(GM_thicknesses),
-                Ns=tuple(round(n) for n in Ns),
-                water_table_depth=WT,
-                position=Coordinate(x=0.0, y=0.0, z=0.0),
+                thickness=np.asarray(GM_thicknesses, dtype=np.float64),
+                soil=tuple(SoilType(soil) for soil in soil_types),
+                n=np.asarray(Ns, dtype=np.float64),
+                frac=np.full(len(soil_types), frac),
+                water_table=WT,
+                under=under,
             )
-            column = rock_physics(
-                petro_model,
-                dz=dz,
-                kk=kk,
-                frac=frac,
-                grain_properties=grains,
-                fluid_properties=fluids,
-                g=g,
-            )
+            column = rock_physics(petro_model, dz=dz, constants=constants)
 
             try:
-                curve = fwd_petro_phase(
-                    petro_model,
-                    0,
-                    fs,
-                    under_layers=under_layers,
-                    dz=dz,
-                    kk=kk,
-                    frac=frac,
-                    grain_properties=grains,
-                    fluid_properties=fluids,
-                    g=g,
-                )
+                curve = fwd_petro_phase(petro_model, 0, fs, dz=dz, constants=constants)
                 if not np.isfinite(curve.vs).all():
                     raise DispersionError("the fundamental mode not resolved at every frequency")
                 dispersion_data = [np.column_stack((curve.fs, curve.vs))]
@@ -307,21 +261,21 @@ for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), d
             nrms = rms / (np.max(Vr_obs_comp) - np.min(Vr_obs_comp))
 
             factor = int(dz_origin / dz)
-            zs = column.zs[::factor]
-            h_z = column.hs[::factor]
-            Sw_z = column.Sws[::factor]
-            Swe_z = column.Swes[::factor]
-            mus_z = column.mus
-            Ks_z = column.ks
-            rhos_z = column.rhos
-            nus_z = column.nus
-            Kf_z = column.kfs[::factor]
-            rhof_z = column.rhofs[::factor]
-            rhob_z = column.rhobs[::factor]
-            Km_z = column.KHMs[::factor]
-            mum_z = column.muHMs[::factor]
-            Vp_z = column.VPs[::factor]
-            Vs_z = column.VSs[::factor]
+            zs = -column.depth[::factor]  # elevations under the ground
+            h_z = column.pressure_head[::factor]
+            Sw_z = column.saturation[::factor]
+            Swe_z = column.effective_saturation[::factor]
+            mus_z = column.grain_shear_modulus
+            Ks_z = column.grain_bulk_modulus
+            rhos_z = column.grain_density
+            nus_z = column.grain_poisson_ratio
+            Kf_z = column.fluid_bulk_modulus[::factor]
+            rhof_z = column.fluid_density[::factor]
+            rhob_z = column.bulk_density[::factor]
+            Km_z = column.frame_bulk_modulus[::factor]
+            mum_z = column.frame_shear_modulus[::factor]
+            Vp_z = column.vp[::factor]
+            Vs_z = column.vs[::factor]
 
             thick_zx.append(GM_thicknesses)
             soil_zx.append(soil_types)

@@ -21,7 +21,7 @@ import logging
 import random
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -52,9 +52,17 @@ class RockPhysicsConstants:
     rho_sand: float = 2600.0
 
     pressure_model: int = 3
-    """The effective pressure on the frame (sigpipe's `kk`): 1=constant Pe,
-    2=Pe without suction, 3=Pe with suction (Solazzi et al. 2021) -- kept at
-    the original's choice."""
+    """The effective pressure on the frame: 1=constant Pe, 2=Pe without
+    suction, 3=Pe with suction (Solazzi et al. 2021) -- kept at the
+    original's choice."""
+
+
+# sigpipe's effective pressures by RockPhysicsConstants.pressure_model's number.
+PRESSURES: dict[int, Literal["constant", "overburden", "suction"]] = {
+    1: "constant",
+    2: "overburden",
+    3: "suction",
+}
 
 
 # santiludo's dispersion options as silex's curves are computed (the fundamental
@@ -99,8 +107,8 @@ class GenerationConfig:
     under_layers: str = "5 2000 1000 2000\n0 4000 2000 2500\n"
     """GPDC-format substratum layers under the generated soil column
     (thickness vp vs rho a line, the last one's thickness 0, the
-    half-space), as params.json keeps them (read by invert_qc.py); parsed by
-    sigpipe's parse_under_layers."""
+    half-space), as params.json keeps them (read by invert_qc.py); read by
+    sigpipe's text_column."""
 
     d_freq: float = 1.0
     min_freq: float = 5.0
@@ -208,21 +216,38 @@ def forward_model(
     frequencies. Raises RuntimeError if the curve can't be resolved at this
     dz (the caller retries at a finer dz)."""
     # Deferred: sigpipe is the optional `generation` extra (the module docstring).
-    from sigpipe.algorithms.inversion.rayleigh.petro.forward import (
-        fwd_petro_phase,
-        parse_under_layers,
-    )
-    from sigpipe.base.petro_model import FluidProperties, GrainProperties, PetroModel, SoilType
-    from sigpipe.objects.coordinate import Coordinate
+    from sigpipe.algorithms.inversion.rayleigh.petro.forward import fwd_petro_phase
+    from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import text_column
+    from sigpipe.objects.petro_model import PetroModel, SoilType
+    from sigpipe.objects.rock_physics import RockPhysics
     from sigpipe_core import DispersionError
 
     rp = config.rock_physics
     profile = PetroModel(
-        soils=tuple(SoilType(soil) for soil in soils),
-        thicknesses=tuple(thicknesses),
-        Ns=tuple(n_values),
-        water_table_depth=water_table_depth,
-        position=Coordinate(x=0.0, y=0.0, z=0.0),
+        thickness=np.asarray(thicknesses, dtype=np.float64),
+        soil=tuple(SoilType(soil) for soil in soils),
+        n=np.asarray(n_values, dtype=np.float64),
+        frac=np.full(len(soils), config.frac),
+        water_table=water_table_depth,
+        under=text_column(config.under_layers),
+    )
+    # The constants in sigpipe's SI units: the grains' moduli are in GPa here.
+    constants = RockPhysics(
+        clay_shear_modulus=rp.mu_clay * 1e9,
+        silt_shear_modulus=rp.mu_silt * 1e9,
+        sand_shear_modulus=rp.mu_sand * 1e9,
+        clay_bulk_modulus=rp.k_clay * 1e9,
+        silt_bulk_modulus=rp.k_silt * 1e9,
+        sand_bulk_modulus=rp.k_sand * 1e9,
+        clay_density=rp.rho_clay,
+        silt_density=rp.rho_silt,
+        sand_density=rp.rho_sand,
+        water_density=rp.rho_water,
+        air_density=rp.rho_air,
+        water_bulk_modulus=rp.k_water,
+        air_bulk_modulus=rp.k_air,
+        gravity=rp.gravity,
+        effective_pressure=PRESSURES[rp.pressure_model],
     )
     n_freqs = int((config.max_freq - config.min_freq) / config.d_freq) + 1
     try:
@@ -230,25 +255,8 @@ def forward_model(
             profile,
             0,
             config.min_freq + config.d_freq * np.arange(n_freqs),
-            under_layers=parse_under_layers(config.under_layers),
             dz=dz,
-            kk=rp.pressure_model,
-            frac=config.frac,
-            grain_properties=GrainProperties(
-                mu_clay=rp.mu_clay,
-                mu_silt=rp.mu_silt,
-                mu_sand=rp.mu_sand,
-                k_clay=rp.k_clay,
-                k_silt=rp.k_silt,
-                k_sand=rp.k_sand,
-                rho_clay=rp.rho_clay,
-                rho_silt=rp.rho_silt,
-                rho_sand=rp.rho_sand,
-            ),
-            fluid_properties=FluidProperties(
-                rhow=rp.rho_water, rhoa=rp.rho_air, kw=rp.k_water, ka=rp.k_air
-            ),
-            g=rp.gravity,
+            constants=constants,
         )
     except DispersionError as error:
         raise RuntimeError(f"no dispersion curve resolved at dz {dz}") from error
