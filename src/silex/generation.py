@@ -7,7 +7,10 @@ rock physics (van Genuchten's saturation, Hertz-Mindlin's frame,
 Biot-Gassmann's velocities, `config.frac` of every layer's contacts not
 slipping) over the substratum `config.under_layers`, and the fundamental
 Rayleigh mode's phase velocities at the config's frequencies, computed by
-sigpipe-core (surf96).
+sigpipe-core (surf96) as sigpipe models a Silex model's columns
+(fwd_petro_resolved: every `config.dz`, or finer while a frequency is not
+resolved, down to `config.min_dz`; the config's rock physics read as sigpipe
+reads a card's, silex_rock_physics).
 
 Needs the optional `generation` extra (`uv sync --extra generation`), which
 installs sigpipe. The sigpipe imports stay deferred to inside
@@ -21,7 +24,7 @@ import logging
 import random
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -55,14 +58,6 @@ class RockPhysicsConstants:
     """The effective pressure on the frame: 1=constant Pe, 2=Pe without
     suction, 3=Pe with suction (Solazzi et al. 2021) -- kept at the
     original's choice."""
-
-
-# sigpipe's effective pressures by RockPhysicsConstants.pressure_model's number.
-PRESSURES: dict[int, Literal["constant", "overburden", "suction"]] = {
-    1: "constant",
-    2: "overburden",
-    3: "suction",
-}
 
 
 # santiludo's dispersion options as silex's curves are computed (the fundamental
@@ -99,8 +94,8 @@ class GenerationConfig:
     """Fraction of non-slipping grains per layer (Hertz-Mindlin)."""
 
     dz: float = 0.1
-    """Depth sample interval [m]. Halved by 10x on repeated dispersion
-    failures for a given sample, then reset for the next one."""
+    """Depth sample interval [m]: a tenth of it while a sample's curve is not
+    resolved, down to min_dz (sigpipe's fwd_petro_resolved)."""
     min_dz: float = 0.001
     """Give up shrinking dz below this and skip the sample."""
 
@@ -208,21 +203,20 @@ def forward_model(
     thicknesses: list[float],
     n_values: list[int],
     water_table_depth: float,
-    dz: float,
     config: GenerationConfig,
-) -> NDArray[np.float64]:
-    """sigpipe's rock physics and dispersion forward for one soil profile at
-    one dz: the fundamental Rayleigh mode's phase velocities at the config's
-    frequencies. Raises RuntimeError if the curve can't be resolved at this
-    dz (the caller retries at a finer dz)."""
+) -> NDArray[np.float64] | None:
+    """sigpipe's rock physics and dispersion forward for one soil profile (the
+    module's doc): the fundamental Rayleigh mode's phase velocities at the
+    config's frequencies, None where it is not resolved at every one."""
     # Deferred: sigpipe is the optional `generation` extra (the module docstring).
-    from sigpipe.algorithms.inversion.rayleigh.petro.forward import fwd_petro_phase
-    from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import text_column
+    from sigpipe.algorithms.inversion.rayleigh.petro.forward import fwd_petro_resolved
+    from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import (
+        silex_rock_physics,
+        text_column,
+    )
     from sigpipe.objects.petro_model import PetroModel, SoilType
-    from sigpipe.objects.rock_physics import RockPhysics
     from sigpipe_core import DispersionError
 
-    rp = config.rock_physics
     profile = PetroModel(
         thickness=np.asarray(thicknesses, dtype=np.float64),
         soil=tuple(SoilType(soil) for soil in soils),
@@ -231,39 +225,19 @@ def forward_model(
         water_table=water_table_depth,
         under=text_column(config.under_layers),
     )
-    # The constants in sigpipe's SI units: the grains' moduli are in GPa here.
-    constants = RockPhysics(
-        clay_shear_modulus=rp.mu_clay * 1e9,
-        silt_shear_modulus=rp.mu_silt * 1e9,
-        sand_shear_modulus=rp.mu_sand * 1e9,
-        clay_bulk_modulus=rp.k_clay * 1e9,
-        silt_bulk_modulus=rp.k_silt * 1e9,
-        sand_bulk_modulus=rp.k_sand * 1e9,
-        clay_density=rp.rho_clay,
-        silt_density=rp.rho_silt,
-        sand_density=rp.rho_sand,
-        water_density=rp.rho_water,
-        air_density=rp.rho_air,
-        water_bulk_modulus=rp.k_water,
-        air_bulk_modulus=rp.k_air,
-        gravity=rp.gravity,
-        effective_pressure=PRESSURES[rp.pressure_model],
-    )
     n_freqs = int((config.max_freq - config.min_freq) / config.d_freq) + 1
     try:
-        curve = fwd_petro_phase(
+        curve = fwd_petro_resolved(
             profile,
-            0,
             config.min_freq + config.d_freq * np.arange(n_freqs),
-            dz=dz,
-            constants=constants,
+            dz=config.dz,
+            min_dz=config.min_dz,
+            constants=silex_rock_physics(asdict(config.rock_physics)),
         )
-    except DispersionError as error:
-        raise RuntimeError(f"no dispersion curve resolved at dz {dz}") from error
+    except DispersionError:
+        return None
     velocities = np.asarray(curve.vs, dtype=np.float64)
-    if not np.isfinite(velocities).all():
-        raise RuntimeError(f"the fundamental mode not resolved at every frequency at dz {dz}")
-    return velocities
+    return velocities if np.isfinite(velocities).all() else None
 
 
 def generate_samples(config: GenerationConfig, seed: int | None = None) -> list[GeneratedSample]:
@@ -281,28 +255,17 @@ def generate_samples(config: GenerationConfig, seed: int | None = None) -> list[
                 ).tolist()
             )
 
-            dz = config.dz
-            curve: NDArray[np.float64] | None = None
-            while curve is None:
-                try:
-                    curve = forward_model(
-                        soils, thicknesses, n_values, water_table_depth, dz, config
-                    )
-                except RuntimeError:
-                    dz /= 10
-                    if dz < config.min_dz:
-                        logger.warning(
-                            "Skipping sample (dispersion kept failing down to dz=%s): "
-                            "soils=%s thicknesses=%s n=%s wt=%s",
-                            dz,
-                            soils,
-                            thicknesses,
-                            n_values,
-                            water_table_depth,
-                        )
-                        break
-
+            curve = forward_model(soils, thicknesses, n_values, water_table_depth, config)
             if curve is None:
+                logger.warning(
+                    "Skipping sample (its curve not resolved down to dz=%s): "
+                    "soils=%s thicknesses=%s n=%s wt=%s",
+                    config.min_dz,
+                    soils,
+                    thicknesses,
+                    n_values,
+                    water_table_depth,
+                )
                 continue
 
             padding = config.max_n_layers - len(soils)

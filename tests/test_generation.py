@@ -54,9 +54,9 @@ def test_each_soil_alone_is_santiludos(profile: dict[str, Any]) -> None:
         profile["thicknesses"],
         profile["n_values"],
         profile["water_table_depth"],
-        CONFIG.dz,
         CONFIG,
     )
+    assert curve is not None
     np.testing.assert_allclose(curve, profile["dispersion_curve"], rtol=ROOT)
 
 
