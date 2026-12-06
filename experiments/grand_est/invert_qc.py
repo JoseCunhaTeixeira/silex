@@ -38,9 +38,9 @@ import numpy as np
 import pandas as pd
 from _legacy_utils import resample_legacy as resamp
 from scipy.signal import savgol_filter
-from sigpipe.algorithms.inversion.rayleigh.petro.forward import fwd_petro_phase
-from sigpipe.algorithms.inversion.rayleigh.petro.rock_physics import rock_physics
-from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import text_column
+from sigpipe.algorithms.forward.petro import fwd_petro_phase
+from sigpipe.algorithms.forward.rock_physics import rock_physics
+from sigpipe.algorithms.inversion.petro.silex_catalog import text_column
 from sigpipe.objects.petro_model import PetroModel, SoilType
 from sigpipe.objects.rock_physics import RockPhysics
 from sigpipe_core import DispersionError

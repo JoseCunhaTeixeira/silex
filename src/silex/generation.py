@@ -209,8 +209,8 @@ def forward_model(
     module's doc): the fundamental Rayleigh mode's phase velocities at the
     config's frequencies, None where it is not resolved at every one."""
     # Deferred: sigpipe is the optional `generation` extra (the module docstring).
-    from sigpipe.algorithms.inversion.rayleigh.petro.forward import fwd_petro_resolved
-    from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import (
+    from sigpipe.algorithms.forward.petro import fwd_petro_resolved
+    from sigpipe.algorithms.inversion.petro.silex_catalog import (
         silex_rock_physics,
         text_column,
     )
