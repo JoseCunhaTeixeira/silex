@@ -218,9 +218,9 @@ def forward_model(
     from sigpipe_core import DispersionError
 
     profile = PetroModel(
-        thicknesses=np.asarray(thicknesses, dtype=np.float64),
+        thicknesses=np.asarray(thicknesses),
         soils=tuple(SoilType(soil) for soil in soils),
-        coordination_numbers=np.asarray(n_values, dtype=np.float64),
+        coordination_numbers=np.asarray(n_values),
         non_slipping_fractions=np.full(len(soils), config.frac),
         water_table_depth=water_table_depth,
         substratum=text_column(config.under_layers),
@@ -236,7 +236,7 @@ def forward_model(
         )
     except DispersionError:
         return None
-    velocities = np.asarray(curve.velocities, dtype=np.float64)
+    velocities = curve.velocities
     return velocities if np.isfinite(velocities).all() else None
 
 

@@ -30,7 +30,7 @@ def resample(
         values,
         fill_value="extrapolate",  # pyright: ignore[reportArgumentType]
     )
-    return np.asarray(interpolator(target_freqs), dtype=np.float64)
+    return interpolator(target_freqs)
 
 
 @dataclass(slots=True, frozen=True)
