@@ -225,14 +225,14 @@ for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), d
 
             #### ROCK PHYSICS + SEISMIC FWD MODELING -------------------------------------------------
             petro_model = PetroModel(
-                thickness=np.asarray(GM_thicknesses, dtype=np.float64),
-                soil=tuple(SoilType(soil) for soil in soil_types),
-                n=np.asarray(Ns, dtype=np.float64),
-                frac=np.full(len(soil_types), frac),
-                water_table=WT,
-                under=under,
+                thicknesses=np.asarray(GM_thicknesses, dtype=np.float64),
+                soils=tuple(SoilType(soil) for soil in soil_types),
+                coordination_numbers=np.asarray(Ns, dtype=np.float64),
+                non_slipping_fractions=np.full(len(soil_types), frac),
+                water_table_depth=WT,
+                substratum=under,
             )
-            column = rock_physics(petro_model, dz=dz, constants=constants)
+            column = rock_physics(petro_model, depth_step=dz, constants=constants)
 
             try:
                 curve = fwd_petro_phase(petro_model, 0, fs, dz=dz, constants=constants)
@@ -261,21 +261,21 @@ for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), d
             nrms = rms / (np.max(Vr_obs_comp) - np.min(Vr_obs_comp))
 
             factor = int(dz_origin / dz)
-            zs = -column.depth[::factor]  # elevations under the ground
-            h_z = column.pressure_head[::factor]
-            Sw_z = column.saturation[::factor]
-            Swe_z = column.effective_saturation[::factor]
-            mus_z = column.grain_shear_modulus
-            Ks_z = column.grain_bulk_modulus
-            rhos_z = column.grain_density
-            nus_z = column.grain_poisson_ratio
-            Kf_z = column.fluid_bulk_modulus[::factor]
-            rhof_z = column.fluid_density[::factor]
-            rhob_z = column.bulk_density[::factor]
-            Km_z = column.frame_bulk_modulus[::factor]
-            mum_z = column.frame_shear_modulus[::factor]
-            Vp_z = column.vp[::factor]
-            Vs_z = column.vs[::factor]
+            zs = -column.depths[::factor]  # elevations under the ground
+            h_z = column.pressure_heads[::factor]
+            Sw_z = column.saturations[::factor]
+            Swe_z = column.effective_saturations[::factor]
+            mus_z = column.grain_shear_moduli
+            Ks_z = column.grain_bulk_moduli
+            rhos_z = column.grain_densities
+            nus_z = column.grain_poisson_ratios
+            Kf_z = column.fluid_bulk_moduli[::factor]
+            rhof_z = column.fluid_densities[::factor]
+            rhob_z = column.bulk_densities[::factor]
+            Km_z = column.frame_bulk_moduli[::factor]
+            mum_z = column.frame_shear_moduli[::factor]
+            Vp_z = column.compressional_velocities[::factor]
+            Vs_z = column.shear_velocities[::factor]
 
             thick_zx.append(GM_thicknesses)
             soil_zx.append(soil_types)
