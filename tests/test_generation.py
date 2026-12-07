@@ -22,7 +22,13 @@ from silex.vocab import build_vocabulary
 REFERENCE: dict[str, Any] = json.loads(
     (Path(__file__).parent / "data" / "generation_reference.json").read_text(encoding="utf-8")
 )
-GENERATION = Generation(model_count=REFERENCE["n_models"])
+# silex's grains, santiludo's samples drawn with them: each layer's coordination number from 6 to
+# 10, 30 % of its grains' contacts not slipping.
+GENERATION = Generation(
+    model_count=REFERENCE["n_models"],
+    coordination_numbers=(6, 7, 8, 9, 10),
+    non_slipping_fraction=0.3,
+)
 # surf96 refines a root until its bracket is 1e-6 of it wide (sigpipe-core's TOLERANCE): the rock
 # physics an ulp from santiludo's (numpy's sums, not its C++'s) may land a root elsewhere in its
 # bracket; sigpipe's curves are float32 besides. Far finer than the millimetre per second DCs.txt

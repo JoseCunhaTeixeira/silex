@@ -16,10 +16,14 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(
 
 site = "Grand_Est"
 
-# silex's defaults. The bundled model's training (models/[202407170928]) kept 1_316_446 columns,
-# their curves unique, of its card's generation (SilexCard.load(...).generation): draw well above
-# that for a set of its size.
-generation = Generation(model_count=1_500_000)
+# The site's ground, silex's defaults besides its grains: each layer's coordination number from 6
+# to 10, 30 % of its grains' contacts not slipping (Grand_Est's). A new site sets its own. The
+# bundled model's training (models/[202407170928]) kept 1_316_446 columns, their curves unique, of
+# its card's generation (SilexCard.load(...).generation): draw well above that for a set of its
+# size.
+generation = Generation(
+    model_count=1_500_000, coordination_numbers=(6, 7, 8, 9, 10), non_slipping_fraction=0.3
+)
 
 seed = 0
 
