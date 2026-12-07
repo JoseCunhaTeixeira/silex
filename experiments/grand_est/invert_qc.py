@@ -22,7 +22,7 @@ the original was resliced, this one silently wasn't) and a bare `sys.exit`
 TensorFlow isn't a dependency here at all -- see silex/__init__.py).
 
 Later moved (alongside generation.py) onto sigpipe's rock physics and
-dispersion forward (rock_physics, fwd_petro_phase): the fundamental Rayleigh
+dispersion forward (rock_physics, mode_curve of its elastic column): the fundamental Rayleigh
 mode, by sigpipe-core's surf96, with no binary on PATH.
 
 Run from the repo root: python experiments/grand_est/invert_qc.py
@@ -38,13 +38,12 @@ import numpy as np
 import pandas as pd
 from _legacy_utils import resample_legacy as resamp
 from scipy.signal import savgol_filter
-from sigpipe.algorithms.forward.petro import fwd_petro_phase
-from sigpipe.algorithms.forward.rock_physics import rock_physics
+from sigpipe.algorithms.forward.dispersion import mode_curve
+from sigpipe.algorithms.forward.rock_physics import elastic, rock_physics
 from sigpipe.algorithms.inversion.petro.silex_catalog import text_column
 from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.petro_model import PetroModel, SoilType
 from sigpipe.objects.rock_physics import RockPhysics
-from sigpipe_core import DispersionError
 from tqdm import tqdm
 
 from silex.checkpoint import load_checkpoint
@@ -236,13 +235,17 @@ for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), d
             )
             column = rock_physics(petro_model, depth_step=dz, constants=constants)
 
-            try:
-                curve = fwd_petro_phase(petro_model, 0, fs, dz=dz, constants=constants)
-                if not np.isfinite(curve.velocities).all():
-                    raise DispersionError("the fundamental mode not resolved at every frequency")
+            curve = mode_curve(
+                elastic(petro_model, depth_step=dz, constants=constants),
+                fs,
+                wave_type="rayleigh",
+                velocity_type="phase",
+                mode=0,
+            )
+            if curve is not None and curve.frequencies.size == np.size(fs):
                 dispersion_data = [np.column_stack((curve.frequencies, curve.velocities))]
-            except DispersionError as e:
-                print(f"\nERROR during dispersion computation: {e}")
+            else:
+                print("\nERROR during dispersion computation: the fundamental mode not resolved at every frequency")
                 print("Used parameters:")
                 print(f"{soil_types = }")
                 print(f"{GM_thicknesses = }")

@@ -8,7 +8,7 @@ Biot-Gassmann's velocities, `config.frac` of every layer's contacts not
 slipping) over the substratum `config.under_layers`, and the fundamental
 Rayleigh mode's phase velocities at the config's frequencies, computed by
 sigpipe-core (surf96) as sigpipe models a Silex model's columns
-(fwd_petro_resolved: every `config.dz`, or finer while a frequency is not
+(soil_dispersion: every `config.dz`, or finer while a frequency is not
 resolved, down to `config.min_dz`; the config's rock physics read as sigpipe
 reads a card's, silex_rock_physics).
 
@@ -95,7 +95,7 @@ class GenerationConfig:
 
     dz: float = 0.1
     """Depth sample interval [m]: a tenth of it while a sample's curve is not
-    resolved, down to min_dz (sigpipe's fwd_petro_resolved)."""
+    resolved, down to min_dz (sigpipe's soil_dispersion)."""
     min_dz: float = 0.001
     """Give up shrinking dz below this and skip the sample."""
 
@@ -209,14 +209,13 @@ def forward_model(
     module's doc): the fundamental Rayleigh mode's phase velocities at the
     config's frequencies, None where it is not resolved at every one."""
     # Deferred: sigpipe is the optional `generation` extra (the module docstring).
-    from sigpipe.algorithms.forward.petro import fwd_petro_resolved
+    from sigpipe.algorithms.forward.rock_physics import soil_dispersion
     from sigpipe.algorithms.inversion.petro.silex_catalog import (
         silex_rock_physics,
         text_column,
     )
     from sigpipe.objects.coordinate import Coordinate
     from sigpipe.objects.petro_model import PetroModel, SoilType
-    from sigpipe_core import DispersionError
 
     profile = PetroModel(
         # A profile drawn for training stands nowhere: at the origin, its surface at elevation 0.
@@ -229,18 +228,15 @@ def forward_model(
         substratum=text_column(config.under_layers),
     )
     n_freqs = int((config.max_freq - config.min_freq) / config.d_freq) + 1
-    try:
-        curve = fwd_petro_resolved(
-            profile,
-            config.min_freq + config.d_freq * np.arange(n_freqs),
-            dz=config.dz,
-            min_dz=config.min_dz,
-            constants=silex_rock_physics(asdict(config.rock_physics)),
-        )
-    except DispersionError:
-        return None
-    velocities = curve.velocities
-    return velocities if np.isfinite(velocities).all() else None
+    curve = soil_dispersion(
+        profile,
+        config.min_freq + config.d_freq * np.arange(n_freqs),
+        depth_step=config.dz,
+        min_depth_step=config.min_dz,
+        constants=silex_rock_physics(asdict(config.rock_physics)),
+    )
+    # The curve holds the frequencies where the mode exists: a sample needs every one.
+    return curve.velocities if curve is not None and curve.frequencies.size == n_freqs else None
 
 
 def generate_samples(config: GenerationConfig, seed: int | None = None) -> list[GeneratedSample]:
