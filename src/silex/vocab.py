@@ -1,107 +1,60 @@
-"""Output-sequence vocabulary and decode-time grammar mask.
+"""The words a Silex model writes and the grammar it writes them in, from how its training
+columns are drawn: a port of misc.py's make_vocab and make_forbidden_tokens, checked against the
+bundled model's vocabulary (tests)."""
 
-A faithful, typed port of misc.py's make_vocab / make_index_representation /
-make_allowed_tokens / make_forbidden_tokens. Verified (see tests) to
-reproduce models/[202407170928]/[202407170928]_params.json's real
-output_seq_format exactly, from the same data_params.
-"""
-
-from __future__ import annotations
-
-from dataclasses import dataclass
+from sigpipe.objects.silex import END, PAD, START, WATER_TABLE, Generation, Vocabulary
 
 
-@dataclass(slots=True, frozen=True)
-class VocabParams:
-    """The subset of data-generation params that determine the output
-    vocabulary and grammar -- soil names and the quantized WT/N/thickness
-    values the model was trained to choose among."""
-
-    soils: tuple[str, ...]
-    max_n_layers: int
-    water_table_depths: tuple[float, ...]
-    n_values: tuple[int, ...]
-    thicknesses: tuple[float, ...]
+def number_word(value: float) -> str:
+    """The word of `value` (a depth, a thickness, a coordination number): 2 decimals."""
+    return f"{value:.2f}"
 
 
-PAD = "[PAD]"
-START = "[START]"
-END = "[END]"
-WT = "[WT]"
-
-
-def build_vocab(params: VocabParams) -> list[str]:
-    """[PAD, START, END, WT, SOIL1..N, THICKNESS1..N, N1..N, then every
-    distinct WT/N/thickness value formatted to 2 decimals, then soil names]
-    -- the exact layout the model's embedding indices were trained against."""
-    vocab = [PAD, START, END, WT]
-
-    for layer in range(params.max_n_layers):
-        vocab.append(f"[SOIL{layer + 1}]")
-    for layer in range(params.max_n_layers):
-        vocab.append(f"[THICKNESS{layer + 1}]")
-    for layer in range(params.max_n_layers):
-        vocab.append(f"[N{layer + 1}]")
-
-    numbers = sorted({*params.water_table_depths, *params.n_values, *params.thicknesses})
-    for number in numbers:
-        vocab.append(f"{number:.2f}")
-
-    vocab.extend(params.soils)
-
-    return vocab
-
-
-def build_index(vocab: list[str]) -> tuple[dict[str, int], dict[int, str]]:
-    word_to_index = {word: i for i, word in enumerate(vocab)}
-    index_to_word = {index: word for word, index in word_to_index.items()}
-    return word_to_index, index_to_word
-
-
-def build_allowed_tokens(params: VocabParams, word_to_index: dict[str, int]) -> list[list[int]]:
-    """Per-decode-step id whitelist enforcing the grammar
-    [WT] <v> ([SOILi] <soil> [THICKNESSi] <v> [Ni] <v>)* [END], one entry
-    per step (WT keyword, WT value, then 6 entries per possible layer,
-    then END)."""
-    allowed_tokens = [
-        [word_to_index[WT]],
-        [word_to_index[f"{v:.2f}"] for v in params.water_table_depths],
-    ]
-
-    for layer in range(params.max_n_layers):
-        if layer == 0:
-            allowed_tokens.append([word_to_index[f"[SOIL{layer + 1}]"]])
-        else:
-            allowed_tokens.append([word_to_index[f"[SOIL{layer + 1}]"], word_to_index[END]])
-        allowed_tokens.append([word_to_index[soil] for soil in params.soils])
-
-        allowed_tokens.append([word_to_index[f"[THICKNESS{layer + 1}]"]])
-        allowed_tokens.append([word_to_index[f"{v:.2f}"] for v in params.thicknesses])
-
-        allowed_tokens.append([word_to_index[f"[N{layer + 1}]"]])
-        allowed_tokens.append([word_to_index[f"{v:.2f}"] for v in params.n_values])
-
-    allowed_tokens.append([word_to_index[END]])
-
-    return allowed_tokens
-
-
-def build_forbidden_tokens(
-    params: VocabParams,
-    word_to_index: dict[str, int],
-    output_seq_length: int,
-) -> list[list[int]]:
-    """The complement of build_allowed_tokens per step, for output_seq_length
-    - 1 decode steps -- what SilexModel._decode (sigpipe) and this repo's own
-    decoding.py both mask logits with."""
-    allowed_tokens = build_allowed_tokens(params, word_to_index)
-    all_tokens = list(word_to_index.values())
-
-    forbidden_tokens: list[list[int]] = []
-    for step in range(output_seq_length - 1):
-        step_forbidden = all_tokens.copy()
-        for allowed in allowed_tokens[step]:
-            step_forbidden.remove(allowed)
-        forbidden_tokens.append(step_forbidden)
-
-    return forbidden_tokens
+def build_vocabulary(generation: Generation) -> Vocabulary:
+    """The vocabulary of a model trained on `generation`'s columns, its words in the order its
+    network's embedding is trained on: PAD, START, END and WATER_TABLE; each layer's keywords
+    ([SOIL1]..., [THICKNESS1]..., [N1]...); every number a column may hold (its water table's
+    depths, its thicknesses and its coordination numbers, sorted); its soils. And its grammar,
+    WATER_TABLE <depth> ([SOILi] <soil> [THICKNESSi] <m> [Ni] <N>)* END, a layer at least: the
+    words each step may not write."""
+    layers = range(1, generation.max_layer_count + 1)
+    depths = [number_word(depth) for depth in generation.water_table_depths.tolist()]
+    thicknesses = [number_word(thickness) for thickness in generation.thicknesses.tolist()]
+    numbers = [number_word(number) for number in generation.coordination_numbers]
+    soils = [soil.value for soil in generation.soils]
+    values = sorted(
+        {
+            *generation.water_table_depths.tolist(),
+            *generation.coordination_numbers,
+            *generation.thicknesses.tolist(),
+        }
+    )
+    words = (
+        PAD,
+        START,
+        END,
+        WATER_TABLE,
+        *(f"[SOIL{layer}]" for layer in layers),
+        *(f"[THICKNESS{layer}]" for layer in layers),
+        *(f"[N{layer}]" for layer in layers),
+        *(number_word(value) for value in values),
+        *soils,
+    )
+    allowed: list[list[str]] = [[WATER_TABLE], depths]
+    for layer in layers:
+        allowed += [
+            [f"[SOIL{layer}]"] if layer == 1 else [f"[SOIL{layer}]", END],
+            soils,
+            [f"[THICKNESS{layer}]"],
+            thicknesses,
+            [f"[N{layer}]"],
+            numbers,
+        ]
+    allowed.append([END])
+    return Vocabulary(
+        words=words,
+        forbidden_indices=tuple(
+            tuple(index for index, word in enumerate(words) if word not in set(step))
+            for step in allowed
+        ),
+    )

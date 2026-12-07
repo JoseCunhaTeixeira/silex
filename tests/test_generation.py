@@ -1,44 +1,53 @@
 """The training data's generation on sigpipe's rock physics and dispersion forward: its samples
 and curves as santiludo 0.2.0 gave them (data/generation_reference.json, pinned from silex
-7c39c4a before santiludo went: ten samples of generate_samples(seed=0) and each soil alone,
-dry and wet), and the configs written through santiludo read again."""
+7c39c4a before santiludo went: ten samples of generate_samples(seed=0) and each soil alone, dry
+and wet); the bundled model's vocabulary rebuilt from the generation its card holds; a dataset
+written and read back as a model's inputs and targets."""
 
 import json
-import logging
-from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
+from sigpipe.algorithms.inversion.petro.silex_catalog import CARD_FILE, VOCABULARY_FILE
+from sigpipe.objects.dispersion import DispersionCurve
+from sigpipe.objects.petro_model import PetroModel, SoilType, soil_name
+from sigpipe.objects.silex import END, PAD, START, WATER_TABLE, Generation, SilexCard, Vocabulary
 
-from silex.generation import GenerationConfig, forward_model, generate_samples
-from silex.vocab import VocabParams, build_forbidden_tokens, build_index, build_vocab
+from silex.data import load_dataset
+from silex.generation import NONE, ORIGIN, generate_samples, save_dataset, training_curve
+from silex.vocab import build_vocabulary
 
 REFERENCE: dict[str, Any] = json.loads(
     (Path(__file__).parent / "data" / "generation_reference.json").read_text(encoding="utf-8")
 )
-CONFIG = GenerationConfig(n_models=REFERENCE["n_models"])
+GENERATION = Generation(model_count=REFERENCE["n_models"])
 # surf96 refines a root until its bracket is 1e-6 of it wide (sigpipe-core's TOLERANCE): the rock
 # physics an ulp from santiludo's (numpy's sums, not its C++'s) may land a root elsewhere in its
 # bracket; sigpipe's curves are float32 besides. Far finer than the millimetre per second DCs.txt
 # keeps.
 ROOT = 1e-6 + float(np.finfo(np.float32).eps)
-# The bundled checkpoint's card: its generation config written through santiludo.
-CARD = Path(__file__).parents[1] / "models" / "[202407170928]" / "silex_params.json"
+MODEL = Path(__file__).parents[1] / "models" / "[202407170928]"
 
 
-def test_the_samples_are_santiludos() -> None:
-    samples = generate_samples(CONFIG, seed=REFERENCE["seed"])
+@pytest.fixture(scope="module")
+def samples() -> list[tuple[PetroModel, DispersionCurve]]:
+    return list(generate_samples(GENERATION, seed=REFERENCE["seed"]))
+
+
+def test_the_samples_are_santiludos(samples: list[tuple[PetroModel, DispersionCurve]]) -> None:
     assert len(samples) == len(REFERENCE["samples"])
-    for sample, pinned in zip(samples, REFERENCE["samples"], strict=True):
-        assert (sample.soils, sample.thicknesses, sample.n_values, sample.water_table_depth) == (
-            pinned["soils"],
-            pinned["thicknesses"],
-            pinned["n_values"],
-            pinned["water_table_depth"],
-        )
-        np.testing.assert_allclose(sample.dispersion_curve, pinned["dispersion_curve"], rtol=ROOT)
+    for (column, curve), pinned in zip(samples, REFERENCE["samples"], strict=True):
+        # Pinned as silex wrote them, padded to four layers.
+        layers = [index for index, soil in enumerate(pinned["soils"]) if soil != NONE]
+        assert [soil_name(soil) for soil in column.soils] == [pinned["soils"][i] for i in layers]
+        assert column.thicknesses.tolist() == [pinned["thicknesses"][i] for i in layers]
+        assert column.coordination_numbers.tolist() == [pinned["n_values"][i] for i in layers]
+        assert column.non_slipping_fractions.tolist() == [0.3] * len(layers)
+        assert column.water_table_depth == pinned["water_table_depth"]
+        np.testing.assert_array_equal(curve.frequencies, GENERATION.frequencies)
+        np.testing.assert_allclose(curve.velocities, pinned["dispersion_curve"], rtol=ROOT)
 
 
 @pytest.mark.parametrize(
@@ -50,60 +59,64 @@ def test_the_samples_are_santiludos() -> None:
     ],
 )
 def test_each_soil_alone_is_santiludos(profile: dict[str, Any]) -> None:
-    curve = forward_model(
-        profile["soils"],
-        profile["thicknesses"],
-        profile["n_values"],
-        profile["water_table_depth"],
-        CONFIG,
+    column = PetroModel(
+        thicknesses=np.array(profile["thicknesses"]),
+        soils=tuple(SoilType(soil) for soil in profile["soils"]),
+        coordination_numbers=np.array(profile["n_values"], dtype=np.float64),
+        non_slipping_fractions=np.full(len(profile["soils"]), GENERATION.non_slipping_fraction),
+        water_table_depth=profile["water_table_depth"],
+        substratum=GENERATION.substratum,
+        position=ORIGIN,
     )
+
+    curve = training_curve(column, GENERATION)
+
     assert curve is not None
-    np.testing.assert_allclose(curve, profile["dispersion_curve"], rtol=ROOT)
+    np.testing.assert_allclose(curve.velocities, profile["dispersion_curve"], rtol=ROOT)
 
 
-def test_a_config_written_through_santiludo_is_read_without_its_dispersion_options() -> None:
-    raw = json.loads(CARD.read_text(encoding="utf-8"))["generation_config"]
-    assert {"backend", "wave", "frequency_domain", "n_modes"} <= set(raw)
-    # silex's defaults but its thicknesses and water tables, as its vocabulary gives them.
-    assert GenerationConfig.from_dict(raw) == GenerationConfig(
-        n_models=1_500_000,
-        min_thickness=1.0,
-        d_thickness=1.0,
-        min_water_table=0.5,
-        d_water_table=0.5,
+def test_the_bundled_models_generation_gives_its_vocabulary() -> None:
+    card = SilexCard.load(MODEL / CARD_FILE)
+
+    assert build_vocabulary(card.generation) == Vocabulary.load(MODEL / VOCABULARY_FILE)
+
+
+def test_a_dataset_is_read_back_as_a_models_inputs_and_targets(
+    samples: list[tuple[PetroModel, DispersionCurve]], tmp_path: Path
+) -> None:
+    vocabulary = build_vocabulary(GENERATION)
+    save_dataset([*samples, samples[0]], GENERATION, tmp_path)  # its first sample met twice
+
+    dataset = load_dataset(tmp_path, vocabulary, 15.0, 50.0)
+
+    # Each curve's velocities from 15 to 50 Hz, scaled from the slowest to the fastest of them
+    # (to the millimetre per second its file keeps them).
+    band = np.array([curve.velocities[10:46] for _, curve in samples])
+    assert dataset.scaled_velocities.shape == (len(samples), 36, 1)
+    assert dataset.min_velocity == pytest.approx(band.min(), abs=5e-4)
+    assert dataset.max_velocity == pytest.approx(band.max(), abs=5e-4)
+    np.testing.assert_allclose(
+        dataset.scaled_velocities[..., 0],
+        (band - dataset.min_velocity) / (dataset.max_velocity - dataset.min_velocity),
+        atol=1e-5,
     )
-
-
-def test_the_bundled_cards_generation_gives_its_vocabulary() -> None:
-    raw = json.loads(CARD.read_text(encoding="utf-8"))
-    config = GenerationConfig.from_dict(raw["generation_config"])
-    params = VocabParams(
-        soils=config.soils,
-        max_n_layers=config.max_n_layers,
-        water_table_depths=tuple(
-            np.arange(
-                config.min_water_table,
-                config.max_water_table + config.d_water_table,
-                config.d_water_table,
-            ).tolist()
-        ),
-        n_values=config.n_values,
-        thicknesses=tuple(
-            np.arange(
-                config.min_thickness, config.max_depth + config.d_thickness, config.d_thickness
-            ).tolist()
-        ),
-    )
-    word_to_index, _ = build_index(build_vocab(params))
-    vocab = json.loads((CARD.parent / "vocab.json").read_text(encoding="utf-8"))
-
-    assert word_to_index == vocab["word_to_index"]
-    forbidden = build_forbidden_tokens(params, word_to_index, raw["output_seq_length"])
-    assert forbidden == vocab["forbidden_tokens"]
-
-
-def test_a_config_of_another_dispersion_is_read_and_said(caplog: pytest.LogCaptureFixture) -> None:
-    with caplog.at_level(logging.WARNING):
-        found = GenerationConfig.from_dict(asdict(CONFIG) | {"backend": "gpdc", "wave": "L"})
-    assert found == CONFIG
-    assert "gpdc" in caplog.text and "'L'" in caplog.text
+    # Each column's sentence: START, its water table, its layers, END, then PAD.
+    for (column, _), indices in zip(samples, dataset.word_indices, strict=True):
+        sentence = [vocabulary.words[index] for index in indices]
+        layers = [
+            word
+            for n, (soil, thickness, number) in enumerate(
+                zip(column.soils, column.thicknesses, column.coordination_numbers, strict=True),
+                start=1,
+            )
+            for word in (
+                f"[SOIL{n}]",
+                soil_name(soil),
+                f"[THICKNESS{n}]",
+                f"{thickness:.2f}",
+                f"[N{n}]",
+                f"{number:.2f}",
+            )
+        ]
+        written = [START, WATER_TABLE, f"{column.water_table_depth:.2f}", *layers, END]
+        assert sentence == [*written, *[PAD] * (6 * GENERATION.max_layer_count + 5 - len(written))]

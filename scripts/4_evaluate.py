@@ -1,80 +1,58 @@
-"""Evaluate a checkpoint on its held-out test split: per-token accuracy,
-precision/recall/F1, and a confusion-matrix heatmap.
+"""Evaluate a Silex model on its training data's held-out test samples: each word's precision,
+recall and F1 score, each sample's accuracy and the confusion matrix.
 
 Run from the repo root: python scripts/4_evaluate.py
 """
 
-import json
 import logging
 
 import matplotlib.pyplot as plt
 import numpy as np
+from sigpipe.algorithms.inversion.petro.silex import SilexModel
 
-from silex.checkpoint import load_checkpoint
 from silex.config import Paths
-from silex.data import Dataset, load_dataset
+from silex.data import load_dataset
 from silex.evaluation import evaluate
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 logger = logging.getLogger(__name__)
 
 site = "Grand_Est"
-checkpoint_name = "latest"
-n_test_samples = 50_000
+model_name = "latest"
+test_sample_count = 50_000
 
 
 def run() -> None:
     paths = Paths.from_env()
-    data_dir = paths.input / "training_data" / site
-
-    model, params, vocab = load_checkpoint(paths.models / checkpoint_name)
-    logger.info("Loaded checkpoint %s", checkpoint_name)
-
-    max_n_layers = json.loads((data_dir / "params.json").read_text())["max_N_layers"]
+    model = SilexModel.load(paths.models / model_name)
+    card = model.card
+    logger.info("Loaded model %s", model_name)
 
     dataset = load_dataset(
-        data_dir,
-        vocab.word_to_index,
-        max_n_layers,
-        params.min_freq,
-        params.max_freq,
-        min_vel=params.min_vel,
-        max_vel=params.max_vel,
+        paths.input / "training_data" / site,
+        model.vocabulary,
+        card.min_frequency,
+        card.max_frequency,
+        card.min_velocity,
+        card.max_velocity,
     )
-    test_data = Dataset(
-        x=dataset.x[-n_test_samples:],
-        y=dataset.y[-n_test_samples:],
-        min_vel=dataset.min_vel,
-        max_vel=dataset.max_vel,
-    )
-    logger.info("Evaluating on %d test samples", test_data.x.shape[0])
+    sample_count = dataset.word_indices.shape[0]
+    test_data = dataset.part(sample_count - test_sample_count, sample_count)
+    logger.info("Evaluating on %d test samples", test_sample_count)
 
-    result = evaluate(model, params.output_seq_length, vocab, test_data)
+    result = evaluate(model, test_data)
 
     logger.info(
-        "Accuracy=%.4f Precision=%.4f Recall=%.4f F1=%.4f",
+        "Accuracy=%.4f Precision=%.4f Recall=%.4f F1 score=%.4f",
         result.accuracy,
         result.precision,
         result.recall,
-        result.f1,
+        result.f1_score,
     )
 
-    out_dir = paths.output / checkpoint_name
+    out_dir = paths.output / model_name
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "evaluation.json").write_text(
-        json.dumps(
-            {
-                "accuracy": result.accuracy,
-                "precision": result.precision,
-                "recall": result.recall,
-                "f1": result.f1,
-                "per_word_precision": result.per_word_precision,
-                "per_word_recall": result.per_word_recall,
-                "per_word_f1": result.per_word_f1,
-            },
-            indent=2,
-        )
-    )
+    result.save(out_dir / "evaluation.json")
 
     fig, ax = plt.subplots(dpi=200, figsize=(10, 6))
     ax.scatter(range(len(result.accuracies)), result.accuracies, s=4)
@@ -83,7 +61,7 @@ def run() -> None:
     ax.set_ylim(0, 1)
     fig.savefig(out_dir / "accuracies.png", bbox_inches="tight")
 
-    vocab_words = list(vocab.word_to_index.keys())
+    vocab_words = list(model.vocabulary.words)
     fig, ax = plt.subplots(dpi=200, figsize=(12, 10))
     im = ax.imshow(np.log1p(result.confusion_matrix), cmap="Reds")
     ax.set_xticks(range(len(vocab_words)), vocab_words, rotation=90, fontsize=6)

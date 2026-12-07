@@ -10,11 +10,11 @@ infrastructure and already lives in sigpipe's silex.py (SilexModel) for
 production use -- this script's remaining job is Grand_Est-specific
 rock-physics QC, so it stays here rather than in the core silex package,
 light cleanup only (not held to the same bar). Concrete fixes made while
-porting: the checkpoint is loaded via silex.checkpoint.load_checkpoint +
-silex.decoding.decode instead of unpickling a `Transformer` instance
-(pickle.load can't deserialize that class any more -- it doesn't exist in
-this codebase; a checkpoint saved by scripts/2_train.py or migrated with
-sigpipe's experiments/silex/export_legacy_model.py is required now); a missing `rhob_z =
+porting: the model is loaded as sigpipe's SilexModel and decoded by it
+instead of unpickling a `Transformer` instance (pickle.load can't
+deserialize that class any more -- it doesn't exist in this codebase); its
+card's generation gives the substratum, the depth step, the rock physics and
+the soils its training used; a missing `rhob_z =
 rhob_z[::factor]` (every other per-depth array on either side of it in
 the original was resliced, this one silently wasn't) and a bare `sys.exit`
 (no parens -- a no-op, not an exit) are fixed; the TensorFlow-specific
@@ -31,7 +31,6 @@ Author : Jose CUNHA TEIXEIRA
 License : SNCF Reseau, UMR 7619 METIS, Sorbonne Universite
 """
 
-import json
 import sys
 
 import numpy as np
@@ -40,15 +39,12 @@ from _legacy_utils import resample_legacy as resamp
 from scipy.signal import savgol_filter
 from sigpipe.algorithms.forward.dispersion import mode_curve
 from sigpipe.algorithms.forward.rock_physics import elastic, rock_physics
-from sigpipe.algorithms.inversion.petro.silex_catalog import text_column
+from sigpipe.algorithms.inversion.petro.silex import SilexModel
 from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.petro_model import PetroModel, SoilType
-from sigpipe.objects.rock_physics import RockPhysics
 from tqdm import tqdm
 
-from silex.checkpoint import load_checkpoint
 from silex.config import Paths
-from silex.decoding import decode
 
 cm = 1 / 2.54
 
@@ -62,8 +58,10 @@ dx = 3  # Distance between the dispersion curves [m]
 
 
 ### LOAD MODEL ------------------------------------------------------------------------------------
-print(f"\nLoading checkpoint: {paths.models}/{model_id}")
-model, checkpoint_params, vocab = load_checkpoint(paths.models / model_id)
+print(f"\nLoading model: {paths.models}/{model_id}")
+model = SilexModel.load(paths.models / model_id)
+card = model.card
+generation = card.generation  # how its training's columns were drawn and their curves computed
 ### -----------------------------------------------------------------------------------------------
 
 
@@ -82,47 +80,33 @@ dxs = [dx] * len(profiles)
 
 
 ### FORMATS ---------------------------------------------------------------------------------------
-min_freq = checkpoint_params.min_freq
-max_freq = checkpoint_params.max_freq
-min_vel = checkpoint_params.min_vel
-max_vel = checkpoint_params.max_vel
-N_freqs = checkpoint_params.n_freqs
-print(f"\n{min_freq = }, {max_freq = }, {min_vel = }, {max_vel = }")
+min_frequency = card.min_frequency
+max_frequency = card.max_frequency
+min_velocity = card.min_velocity
+max_velocity = card.max_velocity
+print(f"\n{min_frequency = }, {max_frequency = }, {min_velocity = }, {max_velocity = }")
 
-word_to_index = vocab.word_to_index
-index_to_word = vocab.index_to_word
-len_output_seq = checkpoint_params.output_seq_length
-start_id = word_to_index["[START]"]
-end_id = word_to_index["[END]"]
-pad_id = word_to_index["[PAD]"]
+words = model.vocabulary.words
 
-# Generation-time params (rock physics, substratum), not part of checkpoint.py's
-# trimmed inference-only format -- read from the training data's own
-# params.json instead (produced by generation.py's save_dataset).
-with (paths.input / "training_data" / site / "params.json").open() as f:
-    data_params = json.load(f)
-
-# Under layers -- params.json stores these in GPDC-format string form;
-# read once here, loop-invariant across all profiles/files below.
-under = text_column(data_params["under_layers"])
+# The substratum under every column its training drew.
+under = generation.substratum
 
 # Geometry and discretisation of the medium
-dz_origin = data_params["dz"]  # Depth sample interval [m]
+dz_origin = generation.depth_step  # Depth sample interval [m]
 dz = dz_origin
 ### -----------------------------------------------------------------------------------------------
 
 
 ### ROCK PHYSICS CONSTANTS ------------------------------------------------------------------------
-# sigpipe's (Solazzi et al. 2021), in SI units: the grains' and fluids' moduli and densities, the
-# gravity, and the effective pressure with suction.
-constants = RockPhysics()
+# Its training's (Solazzi et al. 2021), in SI units: the grains' and fluids' moduli and
+# densities, the gravity, and the effective pressure.
+constants = generation.rock_physics
 ### -----------------------------------------------------------------------------------------------
 
 
 ### SEISMIC CONSTANTS -----------------------------------------------------------------------------
-# The fundamental Rayleigh mode, at the checkpoint's frequencies
-d_freq = (max_freq - min_freq) / (N_freqs - 1)  # [Hz]
-fs = min_freq + d_freq * np.arange(N_freqs)
+# The fundamental Rayleigh mode, at the model's frequencies
+fs = card.frequencies
 ### -----------------------------------------------------------------------------------------------
 
 
@@ -185,12 +169,12 @@ for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), d
                 savgol_filter(Vr_obs_raw, window_length=wl, polyorder=2, mode="nearest"), dtype=np.float64
             )
 
-            axis_resamp = np.arange(min_freq, max_freq + 1, 1)
+            axis_resamp = np.arange(min_frequency, max_frequency + 1, 1)
             fs_obs, Vr_obs = resamp(fs_obs_raw, Vr_obs_raw, axis_resamp=axis_resamp, type="frequency")
 
             Vr_obs_comp = np.copy(Vr_obs)
 
-            Vr_obs = (Vr_obs - min_vel) / (max_vel - min_vel)
+            Vr_obs = (Vr_obs - min_velocity) / (max_velocity - min_velocity)
 
             Vr_obs = Vr_obs.reshape(1, Vr_obs.shape[0], 1).astype(np.float32)
             ### ---------------------------------------------------------------------------------------
@@ -198,11 +182,9 @@ for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), d
             ### INFERENCE -----------------------------------------------------------------------------
             input_seq = Vr_obs
 
-            decoded_ids = decode(
-                model, input_seq, vocab.forbidden_tokens, start_id, end_id, pad_id, len_output_seq
-            )
+            decoded_ids = model.decode(input_seq)
 
-            decoded_GM = [index_to_word[idx] for idx in decoded_ids]
+            decoded_GM = [words[idx] for idx in decoded_ids]
 
             soil_types = decoded_GM[3::6]
             soil_types = [soil for soil in soil_types if soil not in ["[PAD]", "[END]"]]
@@ -215,10 +197,10 @@ for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), d
 
             WT = float(decoded_GM[1])
 
-            frac = 0.3
+            frac = generation.non_slipping_fraction
 
             for soil in soil_types:
-                if soil not in data_params["soils"]:
+                if soil not in [known.value for known in generation.soils]:
                     print("Error: Soil type not in soil vocabulary.")
                     sys.exit()
             ### ---------------------------------------------------------------------------------------
@@ -354,7 +336,7 @@ for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), d
 
     # max_depth
     with (paths.output / model_id / profile / "max_z.txt").open("w") as f:
-        f.write(f"{-data_params['max_depth']}")
+        f.write(f"{-generation.max_depth}")
 
     # xs
     np.savetxt(f"{paths.output}/{model_id}/{profile}/xs.txt", xs.reshape(1, len(xs)), fmt="%.3f")

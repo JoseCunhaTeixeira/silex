@@ -10,7 +10,6 @@ Author : Jose CUNHA TEIXEIRA
 License : SNCF Reseau, UMR 7619 METIS, Sorbonne Universite
 """
 
-import json
 import os
 import sys
 
@@ -21,6 +20,9 @@ from tqdm import tqdm
 import matplotlib.pyplot as plt
 
 from _legacy_utils import resample_legacy as resamp
+from sigpipe.algorithms.inversion.petro.silex_catalog import CARD_FILE
+from sigpipe.objects.silex import SilexCard
+
 from silex.config import Paths
 
 plt.rcParams.update({"font.size": 12})
@@ -35,16 +37,13 @@ site = "Grand_Est"
 
 
 ### FORMATS ---------------------------------------------------------------------------------------
-# silex_params.json is the new checkpoint.py format (see invert_qc.py) --
-# dz_soil/Ns/soils aren't needed here (they were loaded but never used by
-# this script even in the original), so unlike invert_qc.py this doesn't
-# also need the training data's params.json.
-with open(f"{paths.models}/{model_id}/silex_params.json") as f:
-    params = json.load(f)
-    min_freq = params["min_freq"]
-    max_freq = params["max_freq"]
-    min_vel = params["min_vel"]
-    max_vel = params["max_vel"]
+# What the model was trained on: its card (dz_soil/Ns/soils aren't needed here -- they were
+# loaded but never used by this script even in the original).
+card = SilexCard.load(paths.models / model_id / CARD_FILE)
+min_frequency = card.min_frequency
+max_frequency = card.max_frequency
+min_velocity = card.min_velocity
+max_velocity = card.max_velocity
 ### -----------------------------------------------------------------------------------------------
 
 
@@ -107,7 +106,7 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
         wl = len(Vr_obs_raw) / 4 + 1 if (len(Vr_obs_raw) / 4) % 2 == 0 else len(Vr_obs_raw) / 4
         Vr_obs_raw = savgol_filter(Vr_obs_raw, window_length=wl, polyorder=2, mode="nearest")
 
-        axis_resamp = np.arange(min_freq, max_freq + 1, 1)
+        axis_resamp = np.arange(min_frequency, max_frequency + 1, 1)
         fs_obs_comp, Vr_obs_comp = resamp(fs_obs_raw, Vr_obs_raw, axis_resamp=axis_resamp, type="frequency")
         rms = np.sqrt(np.mean((Vr_obs_comp - Vr_f) ** 2))
         nrms = rms / (np.max(Vr_obs_comp) - np.min(Vr_obs_comp))

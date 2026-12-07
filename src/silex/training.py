@@ -1,47 +1,48 @@
 """Training loop: teacher-forced fit on (curve, tokenized-sequence) pairs,
 with optional validation + early stopping. A typed port of
 transformer.py's Transformer.train/plot_training_history, minus the
-pickle-everything save (see checkpoint.py) and print+ANSI logging."""
-
-from __future__ import annotations
+pickle-everything save (sigpipe's SilexModel saves a model) and print+ANSI
+logging."""
 
 import logging
-from dataclasses import dataclass
 
 import keras
 import matplotlib.pyplot as plt
 from keras.callbacks import EarlyStopping
 from matplotlib.figure import Figure
+from sigpipe.objects.model import Model
 
 from silex.data import Dataset
 
 logger = logging.getLogger(__name__)
 
 
-@dataclass(slots=True, frozen=True)
-class TrainingResult:
+class TrainingResult(Model):
+    """How a training went: each metric's value an epoch (loss, accuracy, and val_loss and
+    val_accuracy when validated: keras's history), over its `epoch_count` epochs."""
+
     history: dict[str, list[float]]
-    epochs_run: int
+    epoch_count: int
 
 
 def train(
-    model: keras.Model,
-    train_data: Dataset,
-    val_data: Dataset | None = None,
-    epochs: int = 50,
+    network: keras.Model,
+    training_data: Dataset,
+    validation_data: Dataset | None = None,
+    epoch_count: int = 50,
     batch_size: int = 64,
     early_stopping_patience: int = 10,
     early_stopping_start_epoch: int = 10,
 ) -> TrainingResult:
-    """Teacher-forced: the decoder is fed y[:, :-1] and scored against
-    y[:, 1:] (predict-the-next-token), matching the sequence layout
-    vocab.py/data.py build (leading [START], trailing [PAD])."""
+    """`network` trained on `training_data`, teacher-forced: its decoder fed each sentence but
+    its last word and scored against each but its first (the next word), as data.py writes them
+    (START first, PAD last); stopped early when `validation_data`'s loss no longer falls."""
     callbacks = []
-    validation_data = None
-    if val_data is not None:
-        validation_data = (
-            [val_data.x, val_data.y[:, :-1, ...]],
-            val_data.y[:, 1:, ...],
+    validation = None
+    if validation_data is not None:
+        validation = (
+            [validation_data.scaled_velocities, validation_data.word_indices[:, :-1]],
+            validation_data.word_indices[:, 1:],
         )
         callbacks.append(
             EarlyStopping(
@@ -53,27 +54,29 @@ def train(
 
     logger.info(
         "Training on %d samples%s for up to %d epochs (batch_size=%d)",
-        train_data.x.shape[0],
-        f", validating on {val_data.x.shape[0]}" if val_data is not None else "",
-        epochs,
+        training_data.word_indices.shape[0],
+        ""
+        if validation_data is None
+        else f", validating on {validation_data.word_indices.shape[0]}",
+        epoch_count,
         batch_size,
     )
 
-    history = model.fit(
-        [train_data.x, train_data.y[:, :-1, ...]],
-        train_data.y[:, 1:, ...],
-        epochs=epochs,
+    history = network.fit(
+        [training_data.scaled_velocities, training_data.word_indices[:, :-1]],
+        training_data.word_indices[:, 1:],
+        epochs=epoch_count,
         batch_size=batch_size,
         shuffle=True,
-        validation_data=validation_data,
+        validation_data=validation,
         callbacks=callbacks,
         verbose=1,  # pyright: ignore[reportArgumentType]  # keras has always accepted int 0/1/2 here; the stub is just narrower than the runtime API
     )
 
-    epochs_run = len(history.history["loss"])
-    logger.info("Training finished after %d epochs", epochs_run)
+    epoch_count = len(history.history["loss"])
+    logger.info("Training finished after %d epochs", epoch_count)
 
-    return TrainingResult(history=history.history, epochs_run=epochs_run)
+    return TrainingResult(history=history.history, epoch_count=epoch_count)
 
 
 def plot_history(result: TrainingResult) -> Figure:

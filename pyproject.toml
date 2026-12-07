@@ -7,6 +7,9 @@ authors = [
     { name = "J. Cunha Teixeira", email = "jose.cunha-teixeira@protonmail.com" },
 ]
 dependencies = [
+    # Its objects (a model's card, generation and vocabulary), a model saved and loaded whole
+    # (SilexModel), the rock physics and the dispersion forward its training data are made with.
+    "sigpipe[silex] @ git+https://github.com/JoseCunhaTeixeira/sigpipe",
     "keras",
     "keras-nlp",
     "torch",
@@ -18,12 +21,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Only generation.py (synthetic training-data generation) and the
-# Grand_Est QC script need sigpipe's rock physics and dispersion forward --
-# training/retraining/evaluation/inference don't. From GitHub, as PAC and
-# PACo take it.
-generation = ["sigpipe @ git+https://github.com/JoseCunhaTeixeira/sigpipe"]
-
 # Only experiments/grand_est/plot_paper_figures.py's 3D cubes/slices (pyvista)
 # and its scientific colormap (cmcrameri) need these -- not part of base
 # dependencies since nothing else in the repo uses them. Neither was

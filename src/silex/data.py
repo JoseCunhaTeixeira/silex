@@ -1,141 +1,118 @@
-"""Training-data loading: dispersion curves (X) and tokenized soil-profile
-sequences (y). A typed port of misc.py's load_X / load_y / load_data /
-resamp, same on-disk format (DCs.txt, GMs.txt, THKs.txt, WTs.txt, Ns.txt,
-params.json produced by generation.py)."""
+"""A dataset as a model learns from it: each sample's curve scaled as the network's input, and
+its column's sentence as the words' indices it learns to write (generation.py's files). A port
+of misc.py's load_X and load_y."""
 
-from __future__ import annotations
-
-import json
-from dataclasses import dataclass
+from itertools import takewhile
 from pathlib import Path
+from typing import Self
 
 import numpy as np
-from numpy.typing import NDArray
-from scipy.interpolate import interp1d
+from pydantic import PositiveFloat, model_validator
+from sigpipe.objects.model import Array, Float32Array, Model
+from sigpipe.objects.silex import END, PAD, START, WATER_TABLE, Generation, Vocabulary
 
-from silex.vocab import END, PAD, START, WT
+from silex.generation import (
+    COORDINATION_NUMBERS_FILE,
+    CURVES_FILE,
+    GENERATION_FILE,
+    NONE,
+    SOILS_FILE,
+    THICKNESSES_FILE,
+    WATER_TABLE_DEPTHS_FILE,
+)
+from silex.vocab import number_word
 
 
-def resample(
-    freqs: NDArray[np.floating],
-    values: NDArray[np.floating],
-    target_freqs: NDArray[np.floating],
-) -> NDArray[np.float64]:
-    """Linear interpolation onto `target_freqs`, extrapolating outside the
-    observed range -- matches the model's own training-time preprocessing
-    (sigpipe's SilexModel._preprocess relies on the same extrapolating
-    behavior when inverting real field curves)."""
-    interpolator = interp1d(
-        freqs,
-        values,
-        fill_value="extrapolate",  # pyright: ignore[reportArgumentType]
+class Dataset(Model):
+    """Samples as a model takes them: each curve's velocities at its frequencies, scaled from
+    `min_velocity` to `max_velocity` (m/s) as 0 to 1 (`scaled_velocities`: samples, frequencies,
+    1), and each column's sentence as its words' indices, START first, padded with PAD to the
+    longest a column may be and one more (`word_indices`: samples, words)."""
+
+    scaled_velocities: Float32Array
+    word_indices: Array
+    min_velocity: PositiveFloat
+    max_velocity: PositiveFloat
+
+    @model_validator(mode="after")
+    def _samples(self) -> Self:
+        if self.scaled_velocities.shape[0] != self.word_indices.shape[0]:
+            raise ValueError(
+                f"a curve and a column a sample, got {self.scaled_velocities.shape[0]} curves "
+                f"and {self.word_indices.shape[0]} columns"
+            )
+        return self
+
+    def part(self, start: int, stop: int) -> Self:
+        """Its samples from `start` to `stop`, scaled as they are."""
+        return self.replace(
+            scaled_velocities=self.scaled_velocities[start:stop],
+            word_indices=self.word_indices[start:stop],
+        )
+
+
+def _index(frequencies: np.ndarray, frequency: float) -> int:
+    """The index of `frequency` in `frequencies`; ValueError when they do not hold it."""
+    found = np.flatnonzero(np.isclose(frequencies, frequency))
+    if found.size == 0:
+        raise ValueError(f"the dataset's frequencies hold no {frequency:g} Hz")
+    return int(found[0])
+
+
+def _word_indices(folder: Path, vocabulary: Vocabulary, max_layer_count: int) -> np.ndarray:
+    """Each column of the dataset in `folder` as its sentence's word indices: START, WATER_TABLE
+    and its depth, each layer's [SOILi] and soil, [THICKNESSi] and thickness, [Ni] and
+    coordination number, END, then PAD."""
+    indices = vocabulary.indices
+    columns = zip(
+        np.loadtxt(folder / SOILS_FILE, dtype=str, ndmin=2),
+        np.loadtxt(folder / THICKNESSES_FILE, dtype=str, ndmin=2),
+        np.loadtxt(folder / COORDINATION_NUMBERS_FILE, dtype=str, ndmin=2),
+        np.loadtxt(folder / WATER_TABLE_DEPTHS_FILE, dtype=str, ndmin=1),
+        strict=True,
     )
-    return interpolator(target_freqs)
-
-
-@dataclass(slots=True, frozen=True)
-class Dataset:
-    x: NDArray[np.float32]
-    """(N_samples, N_freqs, 1) -- min-max normalized dispersion curves."""
-    y: NDArray[np.int32]
-    """(N_samples, output_seq_length) -- tokenized soil-profile sequences."""
-    min_vel: float
-    max_vel: float
-
-
-def _load_curves(
-    data_dir: Path,
-    min_freq: float,
-    max_freq: float,
-    min_vel: float | None,
-    max_vel: float | None,
-    noise: bool,
-) -> tuple[NDArray[np.float32], float, float]:
-    with (data_dir / "params.json").open(encoding="utf-8") as f:
-        freqs = np.array(json.load(f)["freqs"])
-
-    curves = np.loadtxt(data_dir / "DCs.txt")
-
-    i_min = int(np.where(freqs == min_freq)[0][0])
-    i_max = int(np.where(freqs == max_freq)[0][0])
-    curves = curves[:, i_min : i_max + 1]
-
-    if min_vel is None:
-        min_vel = float(curves.min())
-    if max_vel is None:
-        max_vel = float(curves.max())
-
-    normalized = (curves - min_vel) / (max_vel - min_vel)
-    x = normalized.reshape(*normalized.shape, 1).astype(np.float32)
-
-    if noise:
-        x = x + np.random.default_rng().normal(loc=0.0, scale=0.01, size=x.shape).astype(np.float32)
-
-    return x, min_vel, max_vel
-
-
-def _load_sequences(
-    data_dir: Path,
-    word_to_index: dict[str, int],
-    max_n_layers: int,
-) -> NDArray[np.int32]:
-    soils = np.loadtxt(data_dir / "GMs.txt", dtype=str)
-    thicknesses = np.loadtxt(data_dir / "THKs.txt", dtype=str)
-    water_tables = np.loadtxt(data_dir / "WTs.txt", dtype=str)
-    n_values = np.loadtxt(data_dir / "Ns.txt", dtype=str)
-
-    sequences: list[list[int]] = []
-    for sample_soils, sample_thicknesses, sample_wt, sample_ns in zip(
-        soils, thicknesses, water_tables, n_values, strict=True
-    ):
-        sequence = [
-            word_to_index[START],
-            word_to_index[WT],
-            word_to_index[f"{float(sample_wt):.2f}"],
-        ]
-
-        n_layers = 0
-        for soil, thickness, n in zip(sample_soils, sample_thicknesses, sample_ns, strict=True):
-            if soil == "None" or thickness == "None":
-                break
-            sequence.append(word_to_index[f"[SOIL{n_layers + 1}]"])
-            sequence.append(word_to_index[soil])
-            sequence.append(word_to_index[f"[THICKNESS{n_layers + 1}]"])
-            sequence.append(word_to_index[f"{float(thickness):.2f}"])
-            sequence.append(word_to_index[f"[N{n_layers + 1}]"])
-            sequence.append(word_to_index[f"{float(n):.2f}"])
-            n_layers += 1
-
-        sequence.append(word_to_index[END])
-        sequence.extend([word_to_index[PAD]] * 6 * (max_n_layers - n_layers))
-        sequence.append(word_to_index[PAD])
-
-        sequences.append(sequence)
-
-    return np.array(sequences, dtype=np.int32)
+    sentences: list[list[int]] = []
+    for soils, thicknesses, coordination_numbers, depth in columns:
+        layers = list(
+            takewhile(
+                lambda layer: NONE not in layer[:2],
+                zip(soils, thicknesses, coordination_numbers, strict=True),
+            )
+        )
+        words = [START, WATER_TABLE, number_word(float(depth))]
+        for n, (soil, thickness, coordination_number) in enumerate(layers, start=1):
+            words += [f"[SOIL{n}]", soil, f"[THICKNESS{n}]", number_word(float(thickness))]
+            words += [f"[N{n}]", number_word(float(coordination_number))]
+        words += [END, *[PAD] * (6 * (max_layer_count - len(layers)) + 1)]
+        sentences.append([indices[word] for word in words])
+    return np.array(sentences, dtype=np.int32)
 
 
 def load_dataset(
-    data_dir: Path,
-    word_to_index: dict[str, int],
-    max_n_layers: int,
-    min_freq: float,
-    max_freq: float,
-    min_vel: float | None = None,
-    max_vel: float | None = None,
+    folder: Path,
+    vocabulary: Vocabulary,
+    min_frequency: float,
+    max_frequency: float,
+    min_velocity: float | None = None,
+    max_velocity: float | None = None,
     noise: bool = False,
-    n_samples: int | None = None,
 ) -> Dataset:
-    x, resolved_min_vel, resolved_max_vel = _load_curves(
-        data_dir, min_freq, max_freq, min_vel, max_vel, noise
+    """The dataset in `folder` (generation.py's files) as a model with `vocabulary` takes it:
+    its curves from `min_frequency` to `max_frequency` (Hz), scaled from `min_velocity` to
+    `max_velocity` (m/s; by default, the slowest and fastest of them), with a little Gaussian
+    noise (0.01) when `noise`; its columns as their sentences' word indices."""
+    generation = Generation.load(folder / GENERATION_FILE)
+    first = _index(generation.frequencies, min_frequency)
+    last = _index(generation.frequencies, max_frequency)
+    curves = np.loadtxt(folder / CURVES_FILE, ndmin=2)[:, first : last + 1]
+    slowest = float(curves.min()) if min_velocity is None else min_velocity
+    fastest = float(curves.max()) if max_velocity is None else max_velocity
+    scaled = ((curves - slowest) / (fastest - slowest))[..., np.newaxis].astype(np.float32)
+    if noise:
+        scaled += np.random.default_rng().normal(0.0, 0.01, scaled.shape).astype(np.float32)
+    return Dataset(
+        scaled_velocities=scaled,
+        word_indices=_word_indices(folder, vocabulary, generation.max_layer_count),
+        min_velocity=slowest,
+        max_velocity=fastest,
     )
-    y = _load_sequences(data_dir, word_to_index, max_n_layers)
-
-    if x.shape[0] != y.shape[0]:
-        raise ValueError(f"X and y have different sample counts: {x.shape[0]} vs {y.shape[0]}")
-
-    if n_samples is not None:
-        x = x[:n_samples]
-        y = y[:n_samples]
-
-    return Dataset(x=x, y=y, min_vel=resolved_min_vel, max_vel=resolved_max_vel)

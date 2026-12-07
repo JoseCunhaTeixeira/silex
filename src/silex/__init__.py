@@ -32,7 +32,7 @@ if "tensorflow" not in sys.modules:
     # by model.py for TransformerEncoder/TransformerDecoder/etc.) both
     # unconditionally import tensorflow-only code paths even when the
     # active backend is torch. Traced and fixed the same way in sigpipe's
-    # algorithms/inversion/dispersion_curve/petro/silex.py -- see that
+    # algorithms/inversion/petro/silex.py -- see that
     # file's comments for the full explanation of each of the four
     # attributes below. Remove once keras/keras-hub stop doing this or
     # TensorFlow ships wheels for your Python version.

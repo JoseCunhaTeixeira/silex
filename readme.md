@@ -37,24 +37,26 @@ If you use this software, please cite the paper above (full metadata in
 ## Repository layout
 
 ```
-src/silex/          Core package: config, vocab, data, model, decoding,
-                     checkpoint, training, evaluation, generation
+src/silex/          Core package: config, generation, vocab, data, network,
+                     training, evaluation
 scripts/             Thin, directly-runnable entrypoints (data generation,
                      training, retraining, evaluation)
 experiments/grand_est/  Site-specific QC and paper-figure scripts for the
                      Grand_Est field site -- light cleanup only, not held
                      to the same bar as src/silex/
-models/              Trained checkpoints (tracked in git)
-tests/               The generation's tests: its curves against santiludo's,
-                     pinned before sigpipe took its rock physics over
+models/              Trained models, a folder each (tracked in git)
+tests/               The generation's curves against santiludo's (pinned
+                     before sigpipe took its rock physics over), the bundled
+                     model's vocabulary, a dataset trained on and evaluated
 input/, output/      Training data and run outputs (gitignored)
 ```
 
-A trained checkpoint for the model used in the paper already ships at
-`models/[202407170928]/` (`silex.keras` + `silex_params.json`). This is also the
-checkpoint format loaded by [sigpipe](https://github.com/JoseCunhaTeixeira/sigpipe)'s
-inference-only `SilexModel` for production use -- a checkpoint saved here with
-`silex.checkpoint.save_checkpoint` needs no conversion step to be usable there.
+The model used in the paper ships at `models/[202407170928]/`: its network
+(`network.keras`), its card (`card.json`: the band and velocities it was trained on,
+and how its training columns were drawn and their curves computed) and its vocabulary
+(`vocabulary.json`). A model is [sigpipe](https://github.com/JoseCunhaTeixeira/sigpipe)'s
+`SilexModel`, saved and loaded as that folder: one trained here is what sigpipe, and PAC,
+invert with.
 
 ## Setup
 
@@ -64,21 +66,18 @@ Requires Python 3.14 and [uv](https://docs.astral.sh/uv/).
 uv sync
 ```
 
-This installs the core package (`keras`, `keras-nlp`, `torch`, `numpy`, `scipy`,
-`pandas`, `tqdm`, `matplotlib`) -- enough for training, retraining, and evaluation
-on already-generated data.
+This installs the package with [sigpipe](https://github.com/JoseCunhaTeixeira/sigpipe)
+(a model's objects, its rock physics, Solazzi et al., 2021: van Genuchten's saturation,
+Hertz-Mindlin's frame, Biot-Gassmann's velocities, and its dispersion forward, the
+fundamental Rayleigh mode by sigpipe-core's surf96, from prebuilt wheels), `keras`,
+`keras-nlp`, `torch`, `numpy`, `scipy`, `pandas`, `tqdm` and `matplotlib`: enough to
+generate data, train, retrain and evaluate.
 
-Two optional extras cover the rest:
+One optional extra covers the paper's figures:
 
 ```bash
-uv sync --extra generation      # synthetic training data, the Grand_Est QC
 uv sync --extra paper_figures   # experiments/grand_est/plot_paper_figures.py
 ```
-
-`generation` pulls in [sigpipe](https://github.com/JoseCunhaTeixeira/sigpipe): its rock
-physics (Solazzi et al., 2021: van Genuchten's saturation, Hertz-Mindlin's frame,
-Biot-Gassmann's velocities) and its dispersion forward, the fundamental Rayleigh mode by
-sigpipe-core's surf96, which installs from prebuilt wheels.
 
 ## Configuration
 
@@ -88,7 +87,7 @@ each defaulting to a folder next to the repo root:
 | Variable | Default | Contents |
 |---|---|---|
 | `SILEX_INPUT_DIR` | `./input` | Raw and generated training data |
-| `SILEX_MODELS_DIR` | `./models` | Trained checkpoints |
+| `SILEX_MODELS_DIR` | `./models` | Trained models |
 | `SILEX_OUTPUT_DIR` | `./output` | Inversion/evaluation outputs |
 
 ## Usage
@@ -97,18 +96,22 @@ Run everything from the repo root.
 
 ```bash
 python scripts/1_generate_data.py   # synthetic training data -> input/training_data/<site>/
-python scripts/2_train.py           # train from scratch -> models/<checkpoint>/
-python scripts/3_retrain.py         # continue training an existing checkpoint
+python scripts/2_train.py           # train from scratch -> models/<model>/
+python scripts/3_retrain.py         # continue training an existing model
 python scripts/4_evaluate.py        # accuracy/precision/recall/F1 + confusion matrix
 ```
 
+A model is one site's: its training columns are drawn for that site's ground (the soils,
+thicknesses, water tables and substratum of `1_generate_data.py`'s `Generation`), and it
+holds there only. Every new site needs its own training data and model.
+
 Each script is a thin entrypoint: open it and edit the module-level config (site,
-frequency band, sample counts, epochs, checkpoint names) before running -- there's no
+frequency band, sample counts, epochs, model names) before running -- there's no
 CLI argument parsing by design, to keep run configuration visible and typed.
 
 For inference on real field dispersion curves, see
-[sigpipe](https://github.com/JoseCunhaTeixeira/sigpipe)'s `SilexModel`, which loads the
-checkpoint format this repo produces without any conversion step.
+[sigpipe](https://github.com/JoseCunhaTeixeira/sigpipe)'s `SilexModel` (`predict`), which
+loads the models this repo trains.
 
 ### Grand_Est site scripts
 
@@ -125,7 +128,7 @@ Type checking and linting run via `npx`/`uvx` rather than as project dependencie
 npx --yes pyright         # strict type checking (src/, scripts/, experiments/, tests/)
 uvx ruff check .
 uvx ruff format .
-uv run pytest             # the generation's tests (the generation extra)
+uv run pytest             # the generation's, the vocabulary's, a training's
 ```
 
 ## License

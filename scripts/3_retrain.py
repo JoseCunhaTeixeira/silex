@@ -1,26 +1,25 @@
-"""Continue training an existing checkpoint on (possibly new) data, and
-save the result as a new checkpoint.
+"""Continue training a Silex model on its training data, and save the result as a new model.
 
 Run from the repo root: python scripts/3_retrain.py
 """
 
-import json
 import logging
 
-from silex.checkpoint import load_checkpoint, save_checkpoint
+from sigpipe.algorithms.inversion.petro.silex import SilexModel
+
 from silex.config import Paths
-from silex.data import Dataset, load_dataset
+from silex.data import load_dataset
 from silex.training import plot_history, train
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 logger = logging.getLogger(__name__)
 
 site = "Grand_Est"
-source_checkpoint = "latest"
-target_checkpoint = "retrained"
+source_model = "latest"
+target_model = "retrained"
 
-n_test_samples = 50_000
-epochs = 5
+test_sample_count = 50_000
+epoch_count = 5
 batch_size = 64
 add_noise = True
 """The original retraining script added Gaussian noise to the input curves
@@ -30,40 +29,30 @@ robustness fine-tuning, not an oversight."""
 
 def run() -> None:
     paths = Paths.from_env()
-    data_dir = paths.input / "training_data" / site
-
-    model, params, vocab = load_checkpoint(paths.models / source_checkpoint)
-    logger.info("Loaded checkpoint %s", source_checkpoint)
-
-    max_n_layers = json.loads((data_dir / "params.json").read_text())["max_N_layers"]
+    model = SilexModel.load(paths.models / source_model)
+    card = model.card
+    logger.info("Loaded model %s", source_model)
 
     dataset = load_dataset(
-        data_dir,
-        vocab.word_to_index,
-        max_n_layers,
-        params.min_freq,
-        params.max_freq,
-        min_vel=params.min_vel,
-        max_vel=params.max_vel,
+        paths.input / "training_data" / site,
+        model.vocabulary,
+        card.min_frequency,
+        card.max_frequency,
+        card.min_velocity,
+        card.max_velocity,
         noise=add_noise,
     )
-    if dataset.min_vel != params.min_vel or dataset.max_vel != params.max_vel:
-        raise ValueError("Dataset min/max velocity differs from the checkpoint's normalization.")
+    training_end = dataset.word_indices.shape[0] - test_sample_count
+    logger.info("Retraining on %d samples (%d held out as test)", training_end, test_sample_count)
 
-    train_end = dataset.x.shape[0] - n_test_samples
-    train_data = Dataset(
-        dataset.x[:train_end], dataset.y[:train_end], dataset.min_vel, dataset.max_vel
-    )
-    logger.info(
-        "Retraining on %d samples (%d held out as test)", train_data.x.shape[0], n_test_samples
+    result = train(
+        model.network, dataset.part(0, training_end), epoch_count=epoch_count, batch_size=batch_size
     )
 
-    result = train(model, train_data, val_data=None, epochs=epochs, batch_size=batch_size)
-
-    out_dir = paths.models / target_checkpoint
-    save_checkpoint(model, params, vocab, out_dir)
-    plot_history(result).savefig(out_dir / "training_history.png", bbox_inches="tight")
-    logger.info("Saved retrained checkpoint to %s", out_dir)
+    folder = paths.models / target_model
+    model.replace(card=card.replace(name=target_model)).save(folder)
+    plot_history(result).savefig(folder / "training_history.png", bbox_inches="tight")
+    logger.info("Saved the retrained model to %s", folder)
 
 
 if __name__ == "__main__":

@@ -21,12 +21,14 @@ from matplotlib.colors import ListedColormap
 from scipy.signal import savgol_filter
 from scipy.ndimage import generic_filter
 from datetime import datetime
-from json import load
 from scipy.interpolate import interp1d, RegularGridInterpolator
 from cmcrameri import cm
 
 
 from _legacy_utils import mode_filter_count, mode_filter_mean
+from sigpipe.algorithms.inversion.petro.silex_catalog import CARD_FILE
+from sigpipe.objects.silex import SilexCard
+
 from silex.config import Paths
 
 plt.rcParams.update({'font.size': 8})
@@ -47,17 +49,14 @@ site = 'Grand_Est'
 
 
 ### FORMATS ---------------------------------------------------------------------------------------
-# Generation-time params, not part of checkpoint.py's trimmed inference-only
-# silex_params.json -- see invert_qc.py, which reads this same
-# training_data/<site>/params.json.
-with open(f'{paths.input}/training_data/{site}/params.json', 'r') as f:
-    data_params = load(f)
-    dz_soil = data_params['d_thickness']
-    dz_vel = data_params['dz']
-    max_z = data_params['max_depth']
-    soils = data_params['soils']
-    Ns = data_params['Ns']
-    WTs = data_params['WTs']
+# How the model's training drew its columns: its card's generation.
+generation = SilexCard.load(paths.models / model_id / CARD_FILE).generation
+dz_soil = generation.thickness_step
+dz_vel = generation.depth_step
+max_z = generation.max_depth
+soils = [soil.value for soil in generation.soils]
+Ns = list(generation.coordination_numbers)
+WTs = generation.water_table_depths.tolist()
 ### -----------------------------------------------------------------------------------------------
 
 

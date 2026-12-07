@@ -1,357 +1,154 @@
-"""Synthetic training-data generation: sample random soil profiles,
-forward-model them (sigpipe's rock physics and dispersion forward), and
-write the (dispersion curve, tokenized profile) pairs data.py/vocab.py read.
+"""Synthetic training data: soil columns drawn as a Generation says (sigpipe's PetroModel), each
+one's curve computed as sigpipe computes a Silex model's columns (soil_dispersion: its rock
+physics, its elastic column's fundamental Rayleigh mode), and the pairs written as a dataset's
+files, which data.py reads."""
 
-The forward model is sigpipe's: each profile a `PetroModel`, its column's
-rock physics (van Genuchten's saturation, Hertz-Mindlin's frame,
-Biot-Gassmann's velocities, `config.frac` of every layer's contacts not
-slipping) over the substratum `config.under_layers`, and the fundamental
-Rayleigh mode's phase velocities at the config's frequencies, computed by
-sigpipe-core (surf96) as sigpipe models a Silex model's columns
-(soil_dispersion: every `config.dz`, or finer while a frequency is not
-resolved, down to `config.min_dz`; the config's rock physics read as sigpipe
-reads a card's, silex_rock_physics).
-
-Needs the optional `generation` extra (`uv sync --extra generation`), which
-installs sigpipe. The sigpipe imports stay deferred to inside
-`forward_model()` so that importing this module doesn't require the extra.
-"""
-
-from __future__ import annotations
-
-import json
 import logging
 import random
-from dataclasses import asdict, dataclass, field
+from collections.abc import Iterable, Iterator
 from pathlib import Path
-from typing import Any
 
 import numpy as np
-from numpy.typing import NDArray
+from sigpipe.algorithms.forward.rock_physics import soil_dispersion
+from sigpipe.objects.coordinate import Coordinate
+from sigpipe.objects.dispersion import DispersionCurve
+from sigpipe.objects.petro_model import PetroModel, SoilType, soil_name
+from sigpipe.objects.silex import Generation
 from tqdm import tqdm
 
 logger = logging.getLogger(__name__)
 
-
-@dataclass(slots=True, frozen=True)
-class RockPhysicsConstants:
-    """Grain/fluid mechanical properties the rock physics needs -- constant
-    across all generated samples."""
-
-    rho_water: float = 1000.0
-    rho_air: float = 1.0
-    k_water: float = 2.3e9
-    k_air: float = 1.01e5
-    gravity: float = 9.82
-
-    mu_clay: float = 6.8
-    mu_silt: float = 45.0
-    mu_sand: float = 45.0
-    k_clay: float = 25.0
-    k_silt: float = 37.0
-    k_sand: float = 37.0
-    rho_clay: float = 2580.0
-    rho_silt: float = 2600.0
-    rho_sand: float = 2600.0
-
-    pressure_model: int = 3
-    """The effective pressure on the frame: 1=constant Pe, 2=Pe without
-    suction, 3=Pe with suction (Solazzi et al. 2021) -- kept at the
-    original's choice."""
+# A dataset's files: each sample's curve (its velocities at its generation's frequencies, m/s),
+# its column's soils, thicknesses (m) and coordination numbers (its layers padded with NONE to
+# its generation's most) and its water table's depth (m), a line each; and its generation.
+CURVES_FILE = "DCs.txt"
+SOILS_FILE = "GMs.txt"
+THICKNESSES_FILE = "THKs.txt"
+COORDINATION_NUMBERS_FILE = "Ns.txt"
+WATER_TABLE_DEPTHS_FILE = "WTs.txt"
+GENERATION_FILE = "generation.json"
+NONE = "None"
+# A column drawn for training stands nowhere: at the origin, its surface at elevation 0.
+ORIGIN = Coordinate(x=0.0, y=0.0, z=0.0)
 
 
-# santiludo's dispersion options as silex's curves are computed (the fundamental
-# Rayleigh mode, by frequency, sigpipe-core's surf96), which configs written
-# through santiludo name (GenerationConfig.from_dict).
-SANTILUDO_DISPERSION: dict[str, str] = {
-    "backend": "surf96",
-    "wave": "R",
-    "frequency_domain": "frequency",
-}
-
-
-@dataclass(slots=True, frozen=True)
-class GenerationConfig:
-    n_models: int
-    """Required -- the original had `N_models = None`, which crashed on
-    the very first loop iteration. No default here on purpose."""
-
-    soils: tuple[str, ...] = ("clay", "loam", "silt", "sand")
-    max_n_layers: int = 4
-    layer_weights: tuple[float, ...] = (0.01, 0.05, 0.25, 0.69)
-    """Probability of generating 1, 2, 3, 4 layers respectively."""
-
-    min_thickness: float = 0.5
-    d_thickness: float = 0.5
-    max_depth: float = 20.0
-
-    min_water_table: float = 1.0
-    max_water_table: float = 10.0
-    d_water_table: float = 1.0
-
-    n_values: tuple[int, ...] = (6, 7, 8, 9, 10)
-    frac: float = 0.3
-    """Fraction of non-slipping grains per layer (Hertz-Mindlin)."""
-
-    dz: float = 0.1
-    """Depth sample interval [m]: a tenth of it while a sample's curve is not
-    resolved, down to min_dz (sigpipe's soil_dispersion)."""
-    min_dz: float = 0.001
-    """Give up shrinking dz below this and skip the sample."""
-
-    under_layers: str = "5 2000 1000 2000\n0 4000 2000 2500\n"
-    """GPDC-format substratum layers under the generated soil column
-    (thickness vp vs rho a line, the last one's thickness 0, the
-    half-space), as params.json keeps them (read by invert_qc.py); read by
-    sigpipe's text_column."""
-
-    d_freq: float = 1.0
-    min_freq: float = 5.0
-    max_freq: float = 100.0
-
-    rock_physics: RockPhysicsConstants = field(default_factory=RockPhysicsConstants)
-
-    @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> GenerationConfig:
-        """The config `raw` holds, as asdict writes one (a dataset's
-        params.json, a checkpoint's silex_params.json). One written through
-        santiludo also names its dispersion's backend, wave, sampling and
-        modes: not read, silex's curves being the fundamental Rayleigh mode's
-        (what its models learn from), by frequency, with surf96 (and they were
-        that mode's however many santiludo computed); one naming another
-        backend, wave or sampling is said in the log."""
-        # JSON's lists, the config's tuples (soils, layer_weights, n_values).
-        given: dict[str, Any] = {
-            key: tuple(value) if isinstance(value, list) else value for key, value in raw.items()
-        }
-        given.pop("n_modes", None)
-        for key, computed in SANTILUDO_DISPERSION.items():
-            if (value := given.pop(key, computed)) != computed:
-                logger.warning(
-                    "The config names %s %r; silex generates its curves with %r",
-                    key,
-                    value,
-                    computed,
-                )
-        rock_physics = RockPhysicsConstants(**given.pop("rock_physics"))
-        return cls(**given, rock_physics=rock_physics)
-
-
-@dataclass(slots=True, frozen=True)
-class GeneratedSample:
-    dispersion_curve: NDArray[np.float64]
-    soils: list[str]
-    """Padded with "None" out to max_n_layers, matching the on-disk format
-    data.py's _load_sequences reads (a real soil is never named "None")."""
-    thicknesses: list[float | None]
-    n_values: list[float | None]
-    water_table_depth: float
-
-
-def _generate_layers(
-    config: GenerationConfig, rng: random.Random
-) -> tuple[list[str], list[float], list[int]]:
-    """Sample layer count/soils/thicknesses/N, never repeating the same
-    soil in two consecutive layers (matches the original's `tmp`-list
-    remove/append dance)."""
-    n_layers = rng.choices(range(1, config.max_n_layers + 1), weights=config.layer_weights, k=1)[0]
-
-    thicknesses = _generate_thicknesses(n_layers, config, rng)
-
-    soils: list[str] = []
-    n_values: list[int] = []
-    available = list(config.soils)
-    previous_soil: str | None = None
-    for _ in range(n_layers):
-        n_values.append(rng.choice(config.n_values))
-        if previous_soil is not None:
-            available.remove(previous_soil)
-        soil = rng.choice(available)
-        soils.append(soil)
-        if previous_soil is not None:
-            available.append(previous_soil)
-        previous_soil = soil
-
-    return soils, thicknesses, n_values
-
-
-def _generate_thicknesses(
-    n_layers: int, config: GenerationConfig, rng: random.Random
-) -> list[float]:
-    """Faithful port of the original misc.generate_numbers: pick n_layers-1
-    values independently from [min_thickness, max_depth] (step
-    d_thickness, with replacement), set the last layer to whatever makes
-    the sum exactly max_depth, retry (all n_layers values, not just the
-    last) if that's <= 0 or > max_depth. Kept as the original's exact
-    sampling distribution rather than a redesigned one, per José wanting
-    the data-generation numerics unchanged."""
-    possible_values = np.arange(
-        config.min_thickness, config.max_depth + config.d_thickness, config.d_thickness
-    ).tolist()
+def _drawn_thicknesses(layer_count: int, generation: Generation, rng: random.Random) -> list[float]:
+    """`layer_count` thicknesses reaching the generation's max_depth: all but the last drawn from
+    its thicknesses (with replacement), the last what is left, all drawn again until it lies in
+    (0, max_depth]; shuffled. As silex's original drew them (misc.generate_numbers)."""
+    values = generation.thicknesses.tolist()
     while True:
-        thicknesses = rng.choices(possible_values, k=n_layers - 1)
-        last = config.max_depth - sum(thicknesses)
-        if last <= 0 or last > config.max_depth:
-            continue
-        thicknesses.append(last)
-        rng.shuffle(thicknesses)
-        return thicknesses
+        thicknesses = rng.choices(values, k=layer_count - 1)
+        last = generation.max_depth - sum(thicknesses)
+        if 0 < last <= generation.max_depth:
+            thicknesses.append(last)
+            rng.shuffle(thicknesses)
+            return thicknesses
 
 
-def forward_model(
-    soils: list[str],
-    thicknesses: list[float],
-    n_values: list[int],
-    water_table_depth: float,
-    config: GenerationConfig,
-) -> NDArray[np.float64] | None:
-    """sigpipe's rock physics and dispersion forward for one soil profile (the
-    module's doc): the fundamental Rayleigh mode's phase velocities at the
-    config's frequencies, None where it is not resolved at every one."""
-    # Deferred: sigpipe is the optional `generation` extra (the module docstring).
-    from sigpipe.algorithms.forward.rock_physics import soil_dispersion
-    from sigpipe.algorithms.inversion.petro.silex_catalog import (
-        silex_rock_physics,
-        text_column,
+def draw_column(generation: Generation, rng: random.Random) -> PetroModel:
+    """A soil column drawn as `generation` says, with `rng`, as silex's original drew one: its
+    layer count by the generation's weights, its thicknesses, each layer's coordination number
+    and soil (never the soil above it), then its water table's depth."""
+    layer_count = rng.choices(
+        range(1, generation.max_layer_count + 1), weights=generation.layer_count_weights, k=1
+    )[0]
+    thicknesses = _drawn_thicknesses(layer_count, generation, rng)
+    soils: list[SoilType] = []
+    coordination_numbers: list[int] = []
+    available = list(generation.soils)
+    for _ in range(layer_count):
+        coordination_numbers.append(rng.choice(generation.coordination_numbers))
+        above = soils[-1] if soils else None
+        if above is not None:
+            available.remove(above)
+        soils.append(rng.choice(available))
+        if above is not None:
+            available.append(above)
+    return PetroModel(
+        thicknesses=np.array(thicknesses),
+        soils=tuple(soils),
+        coordination_numbers=np.array(coordination_numbers, dtype=np.float64),
+        non_slipping_fractions=np.full(layer_count, generation.non_slipping_fraction),
+        water_table_depth=rng.choice(generation.water_table_depths.tolist()),
+        substratum=generation.substratum,
+        position=ORIGIN,
     )
-    from sigpipe.objects.coordinate import Coordinate
-    from sigpipe.objects.petro_model import PetroModel, SoilType
 
-    profile = PetroModel(
-        # A profile drawn for training stands nowhere: at the origin, its surface at elevation 0.
-        position=Coordinate(x=0.0, y=0.0, z=0.0),
-        thicknesses=np.asarray(thicknesses),
-        soils=tuple(SoilType(soil) for soil in soils),
-        coordination_numbers=np.asarray(n_values),
-        non_slipping_fractions=np.full(len(soils), config.frac),
-        water_table_depth=water_table_depth,
-        substratum=text_column(config.under_layers),
-    )
-    n_freqs = int((config.max_freq - config.min_freq) / config.d_freq) + 1
+
+def training_curve(column: PetroModel, generation: Generation) -> DispersionCurve | None:
+    """`column`'s curve as `generation`'s are computed: sigpipe's soil_dispersion at its
+    frequencies, with its rock physics and depth steps; None unless it holds every frequency."""
+    frequencies = generation.frequencies
     curve = soil_dispersion(
-        profile,
-        config.min_freq + config.d_freq * np.arange(n_freqs),
-        depth_step=config.dz,
-        min_depth_step=config.min_dz,
-        constants=silex_rock_physics(asdict(config.rock_physics)),
+        column,
+        frequencies,
+        depth_step=generation.depth_step,
+        min_depth_step=generation.min_depth_step,
+        constants=generation.rock_physics,
     )
-    # The curve holds the frequencies where the mode exists: a sample needs every one.
-    return curve.velocities if curve is not None and curve.frequencies.size == n_freqs else None
+    return curve if curve is not None and curve.frequencies.size == frequencies.size else None
 
 
-def generate_samples(config: GenerationConfig, seed: int | None = None) -> list[GeneratedSample]:
+def generate_samples(
+    generation: Generation, seed: int | None = None
+) -> Iterator[tuple[PetroModel, DispersionCurve]]:
+    """`generation.model_count` soil columns drawn from `seed` (draw_column), each with its curve
+    (training_curve); a column whose curve is not resolved at every frequency left out, said in
+    the log, and another drawn."""
     rng = random.Random(seed)
-    samples: list[GeneratedSample] = []
-
-    with tqdm(total=config.n_models, desc="Generating") as progress:
-        while len(samples) < config.n_models:
-            soils, thicknesses, n_values = _generate_layers(config, rng)
-            water_table_depth = rng.choice(
-                np.arange(
-                    config.min_water_table,
-                    config.max_water_table + config.d_water_table,
-                    config.d_water_table,
-                ).tolist()
-            )
-
-            curve = forward_model(soils, thicknesses, n_values, water_table_depth, config)
+    made = 0
+    with tqdm(total=generation.model_count, desc="Generating") as progress:
+        while made < generation.model_count:
+            column = draw_column(generation, rng)
+            curve = training_curve(column, generation)
             if curve is None:
                 logger.warning(
-                    "Skipping sample (its curve not resolved down to dz=%s): "
-                    "soils=%s thicknesses=%s n=%s wt=%s",
-                    config.min_dz,
-                    soils,
-                    thicknesses,
-                    n_values,
-                    water_table_depth,
+                    "A column left out, its curve not resolved down to a depth step of %g m: "
+                    "soils %s, thicknesses %s m, N %s, the water table %g m down",
+                    generation.min_depth_step,
+                    [soil_name(soil) for soil in column.soils],
+                    column.thicknesses.tolist(),
+                    column.coordination_numbers.tolist(),
+                    column.water_table_depth,
                 )
                 continue
-
-            padding = config.max_n_layers - len(soils)
-            samples.append(
-                GeneratedSample(
-                    dispersion_curve=curve,
-                    soils=[*soils, *(["None"] * padding)],
-                    thicknesses=[*thicknesses, *([None] * padding)],
-                    n_values=[*n_values, *([None] * padding)],
-                    water_table_depth=water_table_depth,
-                )
-            )
+            made += 1
             progress.update(1)
+            yield column, curve
 
-    return samples
+
+def _padded(values: list[object], length: int) -> list[object]:
+    return [*values, *[None] * (length - len(values))]
 
 
-def save_dataset(samples: list[GeneratedSample], config: GenerationConfig, out_dir: Path) -> None:
-    """Writes DCs.txt/GMs.txt/THKs.txt/WTs.txt/Ns.txt/params.json in the
-    exact format data.py's load_dataset and vocab.py's VocabParams read.
-    Drops exact-duplicate dispersion curves first, same as the original."""
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    curves = np.array([s.dispersion_curve for s in samples])
-    _, unique_indices = np.unique(curves, axis=0, return_index=True)
-    unique_indices = np.sort(unique_indices)
-    if len(unique_indices) < len(samples):
-        logger.info(
-            "Dropping %d duplicate curves (%d -> %d)",
-            len(samples) - len(unique_indices),
-            len(samples),
-            len(unique_indices),
+def save_dataset(
+    samples: Iterable[tuple[PetroModel, DispersionCurve]], generation: Generation, folder: Path
+) -> None:
+    """`samples` of `generation` written to `folder` (made if needed) as a dataset's files (the
+    module's), a curve met before left out with its column, as silex's original did."""
+    layer_count = generation.max_layer_count
+    curves: list[np.ndarray] = []
+    lines: list[tuple[list[object], list[object], list[object], float]] = []
+    for column, curve in samples:
+        soils: list[object] = [soil_name(soil) for soil in column.soils]
+        curves.append(curve.velocities)
+        lines.append(
+            (
+                [*soils, *[NONE] * (layer_count - len(soils))],
+                _padded(column.thicknesses.tolist(), layer_count),
+                _padded(column.coordination_numbers.tolist(), layer_count),
+                column.water_table_depth,
+            )
         )
-    unique_samples = [samples[i] for i in unique_indices]
-
-    np.savetxt(
-        out_dir / "DCs.txt", np.array([s.dispersion_curve for s in unique_samples]), fmt="%.3f"
-    )
-    np.savetxt(out_dir / "GMs.txt", np.array([s.soils for s in unique_samples]), fmt="%s")
-    np.savetxt(out_dir / "THKs.txt", np.array([s.thicknesses for s in unique_samples]), fmt="%s")
-    np.savetxt(
-        out_dir / "WTs.txt", np.array([s.water_table_depth for s in unique_samples]), fmt="%s"
-    )
-    np.savetxt(out_dir / "Ns.txt", np.array([s.n_values for s in unique_samples]), fmt="%s")
-
-    freqs = np.arange(config.min_freq, config.max_freq + config.d_freq, config.d_freq)
-    np.savetxt(out_dir / "fs.txt", freqs, fmt="%s")
-
-    all_curves = np.array([s.dispersion_curve for s in unique_samples])
-    all_thicknesses = np.arange(
-        config.min_thickness, config.max_depth + config.d_thickness, config.d_thickness
-    )
-    all_water_tables = np.arange(
-        config.min_water_table, config.max_water_table + config.d_water_table, config.d_water_table
-    )
-
-    params = {
-        "N_samples": len(unique_samples),
-        "soils": list(config.soils),
-        "max_N_layers": config.max_n_layers,
-        "d_thickness": config.d_thickness,
-        "min_thickness": config.min_thickness,
-        "max_thickness": config.max_depth,
-        "thicknesses": all_thicknesses.tolist(),
-        "max_depth": config.max_depth,
-        "d_WT": config.d_water_table,
-        "min_WT": config.min_water_table,
-        "max_WT": config.max_water_table,
-        "WTs": all_water_tables.tolist(),
-        "Ns": list(config.n_values),
-        "frac": config.frac,
-        "d_freq": config.d_freq,
-        "min_freq": config.min_freq,
-        "max_freq": config.max_freq,
-        "freqs": freqs.tolist(),
-        "N_freqs": all_curves.shape[1],
-        "min_vel": float(all_curves.min()),
-        "max_vel": float(all_curves.max()),
-        "under_layers": config.under_layers,
-        "N_under_layers": config.under_layers.count("\n"),
-        "dz": config.dz,
-        "top_surface_level": config.dz,
-        # The raw GenerationConfig this dataset was generated from, in full --
-        # the fields above are a hand-picked, differently-named subset kept for
-        # backward compatibility with data.py/vocab.py's existing readers; this
-        # is the authoritative copy for anything else (e.g. a training script
-        # forwarding it into checkpoint.CheckpointParams.generation_config).
-        "generation_config": asdict(config),
-    }
-    (out_dir / "params.json").write_text(json.dumps(params, indent=2))
+    stacked = np.array(curves)
+    _, firsts = np.unique(stacked, axis=0, return_index=True)
+    kept = np.sort(firsts)
+    if kept.size < len(lines):
+        logger.info("%d curves met before left out (%d kept)", len(lines) - kept.size, kept.size)
+    folder.mkdir(parents=True, exist_ok=True)
+    np.savetxt(folder / CURVES_FILE, stacked[kept], fmt="%.3f")
+    for part, name in enumerate((SOILS_FILE, THICKNESSES_FILE, COORDINATION_NUMBERS_FILE)):
+        np.savetxt(folder / name, np.array([lines[i][part] for i in kept]), fmt="%s")
+    np.savetxt(folder / WATER_TABLE_DEPTHS_FILE, np.array([lines[i][3] for i in kept]), fmt="%s")
+    generation.save(folder / GENERATION_FILE)

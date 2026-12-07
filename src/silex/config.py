@@ -5,17 +5,16 @@ Replaces folders.py's hardcoded absolute paths (placeholders like
 original author's) with env-driven defaults relative to the repo root.
 """
 
-from __future__ import annotations
-
 import os
-from dataclasses import dataclass
 from pathlib import Path
+from typing import Self
+
+from sigpipe.objects.model import Model
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-@dataclass(slots=True, frozen=True)
-class Paths:
+class Paths(Model):
     """Root directories for the silex pipeline.
 
     Each defaults to a folder next to this repo, but can be overridden
@@ -27,13 +26,13 @@ class Paths:
     """Raw and generated training data. SILEX_INPUT_DIR, default ./input"""
 
     models: Path
-    """Trained checkpoints. SILEX_MODELS_DIR, default ./models"""
+    """Trained models, a folder each (sigpipe's SilexModel). SILEX_MODELS_DIR, default ./models"""
 
     output: Path
     """Inversion/evaluation outputs. SILEX_OUTPUT_DIR, default ./output"""
 
     @classmethod
-    def from_env(cls) -> Paths:
+    def from_env(cls) -> Self:
         return cls(
             input=Path(os.environ.get("SILEX_INPUT_DIR", _REPO_ROOT / "input")),
             models=Path(os.environ.get("SILEX_MODELS_DIR", _REPO_ROOT / "models")),
