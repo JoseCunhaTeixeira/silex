@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 
 from silex.generation import GenerationConfig, forward_model, generate_samples
+from silex.vocab import VocabParams, build_forbidden_tokens, build_index, build_vocab
 
 REFERENCE: dict[str, Any] = json.loads(
     (Path(__file__).parent / "data" / "generation_reference.json").read_text(encoding="utf-8")
@@ -63,7 +64,42 @@ def test_each_soil_alone_is_santiludos(profile: dict[str, Any]) -> None:
 def test_a_config_written_through_santiludo_is_read_without_its_dispersion_options() -> None:
     raw = json.loads(CARD.read_text(encoding="utf-8"))["generation_config"]
     assert {"backend", "wave", "frequency_domain", "n_modes"} <= set(raw)
-    assert GenerationConfig.from_dict(raw) == GenerationConfig(n_models=1_500_000)
+    # silex's defaults but its thicknesses and water tables, as its vocabulary gives them.
+    assert GenerationConfig.from_dict(raw) == GenerationConfig(
+        n_models=1_500_000,
+        min_thickness=1.0,
+        d_thickness=1.0,
+        min_water_table=0.5,
+        d_water_table=0.5,
+    )
+
+
+def test_the_bundled_cards_generation_gives_its_vocabulary() -> None:
+    raw = json.loads(CARD.read_text(encoding="utf-8"))
+    config = GenerationConfig.from_dict(raw["generation_config"])
+    params = VocabParams(
+        soils=config.soils,
+        max_n_layers=config.max_n_layers,
+        water_table_depths=tuple(
+            np.arange(
+                config.min_water_table,
+                config.max_water_table + config.d_water_table,
+                config.d_water_table,
+            ).tolist()
+        ),
+        n_values=config.n_values,
+        thicknesses=tuple(
+            np.arange(
+                config.min_thickness, config.max_depth + config.d_thickness, config.d_thickness
+            ).tolist()
+        ),
+    )
+    word_to_index, _ = build_index(build_vocab(params))
+    vocab = json.loads((CARD.parent / "vocab.json").read_text(encoding="utf-8"))
+
+    assert word_to_index == vocab["word_to_index"]
+    forbidden = build_forbidden_tokens(params, word_to_index, raw["output_seq_length"])
+    assert forbidden == vocab["forbidden_tokens"]
 
 
 def test_a_config_of_another_dispersion_is_read_and_said(caplog: pytest.LogCaptureFixture) -> None:
