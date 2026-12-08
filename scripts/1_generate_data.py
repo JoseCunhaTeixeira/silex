@@ -7,7 +7,7 @@ Run from the repo root: python scripts/1_generate_data.py
 
 import logging
 
-from sigpipe.objects.silex import Generation
+from sigpipe.objects.inversion.silex import Generation
 
 from silex.config import Paths
 from silex.generation import generate_samples, save_dataset

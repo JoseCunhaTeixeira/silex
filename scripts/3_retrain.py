@@ -5,7 +5,7 @@ Run from the repo root: python scripts/3_retrain.py
 
 import logging
 
-from sigpipe.algorithms.inversion.petro.silex import SilexModel
+from sigpipe.algorithms.inversion.dispersion.petro.silex import SilexModel
 
 from silex.config import Paths
 from silex.data import load_dataset

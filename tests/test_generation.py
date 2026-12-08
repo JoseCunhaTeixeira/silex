@@ -10,10 +10,18 @@ from typing import Any
 
 import numpy as np
 import pytest
-from sigpipe.algorithms.inversion.petro.catalog import CARD_FILE, VOCABULARY_FILE
-from sigpipe.objects.dispersion import DispersionCurve
-from sigpipe.objects.petro_model import PetroModel, SoilType, soil_name
-from sigpipe.objects.silex import END, PAD, START, WATER_TABLE, Generation, SilexCard, Vocabulary
+from sigpipe.algorithms.inversion.dispersion.petro.catalog import CARD_FILE, VOCABULARY_FILE
+from sigpipe.objects.dispersion.dispersion import DispersionCurve
+from sigpipe.objects.grounds.petro_model import PetroModel, SoilType, soil_name
+from sigpipe.objects.inversion.silex import (
+    END,
+    PAD,
+    START,
+    WATER_TABLE,
+    Generation,
+    SilexCard,
+    Vocabulary,
+)
 
 from silex.data import load_dataset
 from silex.generation import NONE, ORIGIN, generate_samples, save_dataset, training_curve

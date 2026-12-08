@@ -9,11 +9,11 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 import numpy as np
-from sigpipe.algorithms.forward.rock_physics import soil_dispersion
+from sigpipe.algorithms.forward.dispersion.petro import soil_dispersion
 from sigpipe.objects.coordinate import Coordinate
-from sigpipe.objects.dispersion import DispersionCurve
-from sigpipe.objects.petro_model import PetroModel, SoilType, soil_name
-from sigpipe.objects.silex import Generation
+from sigpipe.objects.dispersion.dispersion import DispersionCurve
+from sigpipe.objects.grounds.petro_model import PetroModel, SoilType, soil_name
+from sigpipe.objects.inversion.silex import Generation
 from tqdm import tqdm
 
 logger = logging.getLogger(__name__)

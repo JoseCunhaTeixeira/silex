@@ -6,8 +6,8 @@ Run from the repo root: python scripts/2_train.py
 
 import logging
 
-from sigpipe.algorithms.inversion.petro.silex import SilexModel
-from sigpipe.objects.silex import Generation, SilexCard
+from sigpipe.algorithms.inversion.dispersion.petro.silex import SilexModel
+from sigpipe.objects.inversion.silex import Generation, SilexCard
 
 from silex.config import Paths
 from silex.data import load_dataset

@@ -5,9 +5,9 @@ curve (sigpipe's SilexModel.decode). A port of transformer.py's Transformer.eval
 import math
 
 import numpy as np
-from sigpipe.algorithms.inversion.petro.silex import SilexModel
+from sigpipe.algorithms.inversion.dispersion.petro.silex import SilexModel
+from sigpipe.objects.inversion.silex import PAD
 from sigpipe.objects.model import Array, Model
-from sigpipe.objects.silex import PAD
 from tqdm import tqdm
 
 from silex.data import Dataset

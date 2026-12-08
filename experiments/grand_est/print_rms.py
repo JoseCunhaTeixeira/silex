@@ -40,7 +40,11 @@ profiles = ["P1", "P2", "P3", "P4", "P5"]
 Nprofiles = len(profiles)
 
 for period in periods:
-    dates = pd.date_range(start=datetime.strptime(period[0], "%Y-%m-%d"), end=datetime.strptime(period[1], "%Y-%m-%d"), freq="D")
+    dates = pd.date_range(
+        start=datetime.strptime(period[0], "%Y-%m-%d"),
+        end=datetime.strptime(period[1], "%Y-%m-%d"),
+        freq="D",
+    )
     dates = dates[dates.isin(existing_results)]
     N_dates = len(dates)
 

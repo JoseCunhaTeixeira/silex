@@ -8,8 +8,8 @@ from typing import Self
 
 import numpy as np
 from pydantic import PositiveFloat, model_validator
+from sigpipe.objects.inversion.silex import END, PAD, START, WATER_TABLE, Generation, Vocabulary
 from sigpipe.objects.model import Array, Float32Array, Model
-from sigpipe.objects.silex import END, PAD, START, WATER_TABLE, Generation, Vocabulary
 
 from silex.generation import (
     COORDINATION_NUMBERS_FILE,

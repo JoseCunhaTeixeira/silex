@@ -14,18 +14,16 @@ License : SNCF Reseau, UMR 7619 METIS, Sorbonne Universite
 import os
 import sys
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from _legacy_utils import mode_filter_count, mode_filter_mean
 from matplotlib.colors import ListedColormap
 from scipy.ndimage import generic_filter
 from scipy.signal import savgol_filter
+from sigpipe.algorithms.inversion.dispersion.petro.silex_catalog import CARD_FILE
+from sigpipe.objects.inversion.silex import SilexCard
 from tqdm import tqdm
-
-import matplotlib.pyplot as plt
-
-from _legacy_utils import mode_filter_count, mode_filter_mean
-from sigpipe.algorithms.inversion.petro.silex_catalog import CARD_FILE
-from sigpipe.objects.silex import SilexCard
 
 from silex.config import Paths
 
@@ -61,7 +59,9 @@ if "results" in dates:
 profiles = []
 for date in dates:
     year, month, day = date.split("-")
-    if year in ["2022", "2023"] and month in ["07"]:  ### <- Change this line to select the desired dates
+    if year in ["2022", "2023"] and month in [
+        "07"
+    ]:  ### <- Change this line to select the desired dates
         list_profiles = os.listdir(f"{paths.output}/{model_id}/{site}/{date}/")
         list_profiles = sorted(list_profiles)
         profiles += [f"{site}/{date}/{profile}" for profile in list_profiles]
@@ -151,9 +151,21 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     cmap = ListedColormap(["mediumblue", "dodgerblue", "limegreen", "yellow"])
 
     fig, ax = plt.subplots(figsize=(19 * CM, 2.5 * CM), dpi=300)
-    im = ax.pcolormesh(xs, zs_soil, soil_int_zx, cmap=cmap, vmin=1, vmax=len(int_to_soil) - 1, alpha=0.5)
+    im = ax.pcolormesh(
+        xs, zs_soil, soil_int_zx, cmap=cmap, vmin=1, vmax=len(int_to_soil) - 1, alpha=0.5
+    )
     ax.plot(xs, smoothed_WT_x, color="k", linewidth=1, linestyle="--")
-    ax.tick_params(which="both", labelbottom=False, labeltop=True, labelleft=True, labelright=False, bottom=True, top=True, left=True, right=True)
+    ax.tick_params(
+        which="both",
+        labelbottom=False,
+        labeltop=True,
+        labelleft=True,
+        labelright=False,
+        bottom=True,
+        top=True,
+        left=True,
+        right=True,
+    )
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
@@ -179,9 +191,21 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     smoothed_soil_int_zx = np.where(soil_missing, np.nan, smoothed_soil_int_zx)
 
     fig, ax = plt.subplots(figsize=(19 * CM, 2.5 * CM), dpi=300)
-    im = ax.pcolormesh(xs, zs_soil, smoothed_soil_int_zx, cmap=cmap, vmin=1, vmax=len(int_to_soil) - 1, alpha=0.5)
+    im = ax.pcolormesh(
+        xs, zs_soil, smoothed_soil_int_zx, cmap=cmap, vmin=1, vmax=len(int_to_soil) - 1, alpha=0.5
+    )
     ax.plot(xs, smoothed_WT_x, color="k", linewidth=1, linestyle="--")
-    ax.tick_params(which="both", labelbottom=False, labeltop=True, labelleft=True, labelright=False, bottom=True, top=True, left=True, right=True)
+    ax.tick_params(
+        which="both",
+        labelbottom=False,
+        labeltop=True,
+        labelleft=True,
+        labelright=False,
+        bottom=True,
+        top=True,
+        left=True,
+        right=True,
+    )
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
@@ -220,7 +244,17 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     fig, ax = plt.subplots(figsize=figsize, dpi=300)
     im = ax.pcolormesh(xs, zs_soil, N_int_zx, cmap=cmap, vmin=min(Ns), vmax=max(Ns))
     ax.plot(xs, smoothed_WT_x, color="k", linewidth=1, linestyle="--")
-    ax.tick_params(which="both", labelbottom=False, labeltop=True, labelleft=True, labelright=False, bottom=True, top=True, left=True, right=True)
+    ax.tick_params(
+        which="both",
+        labelbottom=False,
+        labeltop=True,
+        labelleft=True,
+        labelright=False,
+        bottom=True,
+        top=True,
+        left=True,
+        right=True,
+    )
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
@@ -242,7 +276,17 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     fig, ax = plt.subplots(figsize=figsize, dpi=300)
     im = ax.pcolormesh(xs, zs_soil, smoothed_N_int_zx, cmap=cmap, vmin=min(Ns), vmax=max(Ns))
     ax.plot(xs, smoothed_WT_x, color="k", linewidth=1, linestyle="--")
-    ax.tick_params(which="both", labelbottom=False, labeltop=True, labelleft=True, labelright=False, bottom=True, top=True, left=True, right=True)
+    ax.tick_params(
+        which="both",
+        labelbottom=False,
+        labeltop=True,
+        labelleft=True,
+        labelright=False,
+        bottom=True,
+        top=True,
+        left=True,
+        right=True,
+    )
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
@@ -261,7 +305,17 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
     ax.set_ylim([max_z, 0])
-    ax.tick_params(which="both", labelbottom=False, labeltop=True, labelleft=True, labelright=False, bottom=True, top=True, left=True, right=True)
+    ax.tick_params(
+        which="both",
+        labelbottom=False,
+        labeltop=True,
+        labelleft=True,
+        labelright=False,
+        bottom=True,
+        top=True,
+        left=True,
+        right=True,
+    )
     cb = fig.colorbar(im, ax=ax, label="${h}$ [m/s]", aspect=10)
     cb.minorticks_on()
     ax.minorticks_on()
@@ -275,7 +329,17 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
     ax.set_ylim([max_z, 0])
-    ax.tick_params(which="both", labelbottom=False, labeltop=True, labelleft=True, labelright=False, bottom=True, top=True, left=True, right=True)
+    ax.tick_params(
+        which="both",
+        labelbottom=False,
+        labeltop=True,
+        labelleft=True,
+        labelright=False,
+        bottom=True,
+        top=True,
+        left=True,
+        right=True,
+    )
     cb = fig.colorbar(im, ax=ax, label="${Sw}$ [m/s]", aspect=10)
     cb.minorticks_on()
     ax.minorticks_on()
@@ -289,7 +353,17 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
     ax.set_ylim([max_z, 0])
-    ax.tick_params(which="both", labelbottom=False, labeltop=True, labelleft=True, labelright=False, bottom=True, top=True, left=True, right=True)
+    ax.tick_params(
+        which="both",
+        labelbottom=False,
+        labeltop=True,
+        labelleft=True,
+        labelright=False,
+        bottom=True,
+        top=True,
+        left=True,
+        right=True,
+    )
     cb = fig.colorbar(im, ax=ax, label="${Swe}$ [m/s]", aspect=10)
     cb.minorticks_on()
     ax.minorticks_on()
@@ -303,7 +377,17 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
     ax.set_ylim([max_z, 0])
-    ax.tick_params(which="both", labelbottom=False, labeltop=True, labelleft=True, labelright=False, bottom=True, top=True, left=True, right=True)
+    ax.tick_params(
+        which="both",
+        labelbottom=False,
+        labeltop=True,
+        labelleft=True,
+        labelright=False,
+        bottom=True,
+        top=True,
+        left=True,
+        right=True,
+    )
     cb = fig.colorbar(im, ax=ax, label="${K_f}$ [m/s]", aspect=10)
     cb.minorticks_on()
     ax.minorticks_on()
@@ -317,7 +401,17 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
     ax.set_ylim([max_z, 0])
-    ax.tick_params(which="both", labelbottom=False, labeltop=True, labelleft=True, labelright=False, bottom=True, top=True, left=True, right=True)
+    ax.tick_params(
+        which="both",
+        labelbottom=False,
+        labeltop=True,
+        labelleft=True,
+        labelright=False,
+        bottom=True,
+        top=True,
+        left=True,
+        right=True,
+    )
     cb = fig.colorbar(im, ax=ax, label="${rho_f}$ [m/s]", aspect=10)
     cb.minorticks_on()
     ax.minorticks_on()
@@ -331,7 +425,17 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
     ax.set_ylim([max_z, 0])
-    ax.tick_params(which="both", labelbottom=False, labeltop=True, labelleft=True, labelright=False, bottom=True, top=True, left=True, right=True)
+    ax.tick_params(
+        which="both",
+        labelbottom=False,
+        labeltop=True,
+        labelleft=True,
+        labelright=False,
+        bottom=True,
+        top=True,
+        left=True,
+        right=True,
+    )
     cb = fig.colorbar(im, ax=ax, label="${rho_b}$ [m/s]", aspect=10)
     cb.minorticks_on()
     ax.minorticks_on()
@@ -345,7 +449,17 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
     ax.set_ylim([max_z, 0])
-    ax.tick_params(which="both", labelbottom=False, labeltop=True, labelleft=True, labelright=False, bottom=True, top=True, left=True, right=True)
+    ax.tick_params(
+        which="both",
+        labelbottom=False,
+        labeltop=True,
+        labelleft=True,
+        labelright=False,
+        bottom=True,
+        top=True,
+        left=True,
+        right=True,
+    )
     cb = fig.colorbar(im, ax=ax, label="${K_m}$ [GPa]", aspect=10)
     cb.minorticks_on()
     ax.minorticks_on()
@@ -358,7 +472,17 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
-    ax.tick_params(which="both", labelbottom=False, labeltop=True, labelleft=True, labelright=False, bottom=True, top=True, left=True, right=True)
+    ax.tick_params(
+        which="both",
+        labelbottom=False,
+        labeltop=True,
+        labelleft=True,
+        labelright=False,
+        bottom=True,
+        top=True,
+        left=True,
+        right=True,
+    )
     ax.set_ylim([max_z, 0])
     cb = fig.colorbar(im, ax=ax, label="${K_m}$ [GPa]", aspect=10)
     cb.minorticks_on()
@@ -373,7 +497,17 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
     ax.set_ylim([max_z, 0])
-    ax.tick_params(which="both", labelbottom=False, labeltop=True, labelleft=True, labelright=False, bottom=True, top=True, left=True, right=True)
+    ax.tick_params(
+        which="both",
+        labelbottom=False,
+        labeltop=True,
+        labelleft=True,
+        labelright=False,
+        bottom=True,
+        top=True,
+        left=True,
+        right=True,
+    )
     cb = fig.colorbar(im, ax=ax, label="${mu_m}$ [GPa]", aspect=10)
     cb.minorticks_on()
     ax.minorticks_on()
@@ -386,7 +520,17 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
-    ax.tick_params(which="both", labelbottom=False, labeltop=True, labelleft=True, labelright=False, bottom=True, top=True, left=True, right=True)
+    ax.tick_params(
+        which="both",
+        labelbottom=False,
+        labeltop=True,
+        labelleft=True,
+        labelright=False,
+        bottom=True,
+        top=True,
+        left=True,
+        right=True,
+    )
     ax.set_ylim([max_z, 0])
     cb = fig.colorbar(im, ax=ax, label="${mu_m}$ [GPa]", aspect=10)
     cb.minorticks_on()
@@ -397,7 +541,17 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ### Vs ----------------------------------------------------------------------------------------
     fig, ax = plt.subplots(figsize=(19 * CM, 2.5 * CM), dpi=300)
     im = ax.pcolormesh(xs, zs, Vs_zx, cmap="terrain", vmin=200, vmax=600)
-    ax.tick_params(which="both", labelbottom=False, labeltop=True, labelleft=True, labelright=False, bottom=True, top=True, left=True, right=True)
+    ax.tick_params(
+        which="both",
+        labelbottom=False,
+        labeltop=True,
+        labelleft=True,
+        labelright=False,
+        bottom=True,
+        top=True,
+        left=True,
+        right=True,
+    )
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
@@ -414,7 +568,17 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
-    ax.tick_params(which="both", labelbottom=False, labeltop=True, labelleft=True, labelright=False, bottom=True, top=True, left=True, right=True)
+    ax.tick_params(
+        which="both",
+        labelbottom=False,
+        labeltop=True,
+        labelleft=True,
+        labelright=False,
+        bottom=True,
+        top=True,
+        left=True,
+        right=True,
+    )
     ax.set_ylim([max_z, 0])
     cb = fig.colorbar(im, ax=ax, label="${V_S}$ [m/s]", aspect=10)
     cb.minorticks_on()
@@ -429,7 +593,17 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
     ax.set_ylim([max_z, 0])
-    ax.tick_params(which="both", labelbottom=False, labeltop=True, labelleft=True, labelright=False, bottom=True, top=True, left=True, right=True)
+    ax.tick_params(
+        which="both",
+        labelbottom=False,
+        labeltop=True,
+        labelleft=True,
+        labelright=False,
+        bottom=True,
+        top=True,
+        left=True,
+        right=True,
+    )
     cb = fig.colorbar(im, ax=ax, label="${V_P}$ [m/s]", aspect=10)
     cb.minorticks_on()
     ax.minorticks_on()

@@ -4,8 +4,8 @@ Silex model: the bundled model, on columns drawn as its card's generation says."
 from pathlib import Path
 
 import pytest
-from sigpipe.algorithms.inversion.petro.silex import SilexModel
-from sigpipe.algorithms.inversion.petro.catalog import MODEL_FILES
+from sigpipe.algorithms.inversion.dispersion.petro.catalog import MODEL_FILES
+from sigpipe.algorithms.inversion.dispersion.petro.silex import SilexModel
 
 from silex.data import load_dataset
 from silex.evaluation import evaluate

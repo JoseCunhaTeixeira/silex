@@ -37,11 +37,11 @@ import numpy as np
 import pandas as pd
 from _legacy_utils import resample_legacy as resamp
 from scipy.signal import savgol_filter
-from sigpipe.algorithms.forward.dispersion import mode_curve
-from sigpipe.algorithms.forward.rock_physics import elastic, rock_physics
-from sigpipe.algorithms.inversion.petro.silex import SilexModel
+from sigpipe.algorithms.forward.dispersion.seismic import mode_curve
+from sigpipe.algorithms.grounds.rock_physics import elastic, rock_physics
+from sigpipe.algorithms.inversion.dispersion.petro.silex import SilexModel
 from sigpipe.objects.coordinate import Coordinate
-from sigpipe.objects.petro_model import PetroModel, SoilType
+from sigpipe.objects.grounds.petro_model import PetroModel, SoilType
 from tqdm import tqdm
 
 from silex.config import Paths
@@ -71,7 +71,9 @@ dates = sorted(dates)
 profiles = []
 for date in dates:
     year, month, day = date.split("-")
-    if year in ["2022", "2023"] and month in ["07"]:  ### <- Change this line to select the desired dates
+    if year in ["2022", "2023"] and month in [
+        "07"
+    ]:  ### <- Change this line to select the desired dates
         list_profiles = [p.name for p in (paths.input / "real_data" / site / date).iterdir()]
         list_profiles = sorted(list_profiles)
         profiles += [f"{site}/{date}/{profile}" for profile in list_profiles]
@@ -110,7 +112,9 @@ fs = card.frequencies
 ### -----------------------------------------------------------------------------------------------
 
 
-for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), desc="Profiles", colour="green"):
+for profile, _dx in tqdm(
+    zip(profiles, dxs, strict=True), total=len(profiles), desc="Profiles", colour="green"
+):
     ### FIELD DISPERSION DATA FILES ---------------------------------------------------------------
     PROFILE_NAME = profile.split("/")[-1]
 
@@ -166,11 +170,14 @@ for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), d
 
             wl = len(Vr_obs_raw) / 4 + 1 if (len(Vr_obs_raw) / 4) % 2 == 0 else len(Vr_obs_raw) / 4
             Vr_obs_raw = np.asarray(
-                savgol_filter(Vr_obs_raw, window_length=wl, polyorder=2, mode="nearest"), dtype=np.float64
+                savgol_filter(Vr_obs_raw, window_length=wl, polyorder=2, mode="nearest"),
+                dtype=np.float64,
             )
 
             axis_resamp = np.arange(min_frequency, max_frequency + 1, 1)
-            fs_obs, Vr_obs = resamp(fs_obs_raw, Vr_obs_raw, axis_resamp=axis_resamp, type="frequency")
+            fs_obs, Vr_obs = resamp(
+                fs_obs_raw, Vr_obs_raw, axis_resamp=axis_resamp, type="frequency"
+            )
 
             Vr_obs_comp = np.copy(Vr_obs)
 
@@ -190,7 +197,11 @@ for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), d
             soil_types = [soil for soil in soil_types if soil not in ["[PAD]", "[END]"]]
 
             GM_thicknesses = decoded_GM[5::6]
-            GM_thicknesses = [float(thickness) for thickness in GM_thicknesses if thickness not in ["[PAD]", "[END]"]]
+            GM_thicknesses = [
+                float(thickness)
+                for thickness in GM_thicknesses
+                if thickness not in ["[PAD]", "[END]"]
+            ]
 
             Ns = decoded_GM[7::6]
             Ns = [float(N) for N in Ns if N not in ["[PAD]", "[END]"]]
@@ -227,7 +238,9 @@ for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), d
             if curve is not None and curve.frequencies.size == np.size(fs):
                 dispersion_data = [np.column_stack((curve.frequencies, curve.velocities))]
             else:
-                print("\nERROR during dispersion computation: the fundamental mode not resolved at every frequency")
+                print(
+                    "\nERROR during dispersion computation: the fundamental mode not resolved at every frequency"
+                )
                 print("Used parameters:")
                 print(f"{soil_types = }")
                 print(f"{GM_thicknesses = }")
@@ -294,10 +307,14 @@ for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), d
 
     soil_zx = pd.DataFrame(soil_zx).to_numpy().T
     if soil_zx.shape[0] < 4:
-        soil_zx = np.pad(soil_zx, ((0, 4 - soil_zx.shape[0]), (0, 0)), "constant", constant_values="None")
+        soil_zx = np.pad(
+            soil_zx, ((0, 4 - soil_zx.shape[0]), (0, 0)), "constant", constant_values="None"
+        )
     thick_zx = pd.DataFrame(thick_zx).to_numpy().T
     if thick_zx.shape[0] < 4:
-        thick_zx = np.pad(thick_zx, ((0, 4 - thick_zx.shape[0]), (0, 0)), "constant", constant_values=np.nan)
+        thick_zx = np.pad(
+            thick_zx, ((0, 4 - thick_zx.shape[0]), (0, 0)), "constant", constant_values=np.nan
+        )
     N_zx = pd.DataFrame(N_zx).to_numpy().T
     if N_zx.shape[0] < 4:
         N_zx = np.pad(N_zx, ((0, 4 - N_zx.shape[0]), (0, 0)), "constant", constant_values=np.nan)
@@ -309,16 +326,22 @@ for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), d
 
     mus_zx = pd.DataFrame(mus_zx).to_numpy().T
     if mus_zx.shape[0] < 4:
-        mus_zx = np.pad(mus_zx, ((0, 4 - mus_zx.shape[0]), (0, 0)), "constant", constant_values=np.nan)
+        mus_zx = np.pad(
+            mus_zx, ((0, 4 - mus_zx.shape[0]), (0, 0)), "constant", constant_values=np.nan
+        )
     Ks_zx = pd.DataFrame(Ks_zx).to_numpy().T
     if Ks_zx.shape[0] < 4:
         Ks_zx = np.pad(Ks_zx, ((0, 4 - Ks_zx.shape[0]), (0, 0)), "constant", constant_values=np.nan)
     rhos_zx = pd.DataFrame(rhos_zx).to_numpy().T
     if rhos_zx.shape[0] < 4:
-        rhos_zx = np.pad(rhos_zx, ((0, 4 - rhos_zx.shape[0]), (0, 0)), "constant", constant_values=np.nan)
+        rhos_zx = np.pad(
+            rhos_zx, ((0, 4 - rhos_zx.shape[0]), (0, 0)), "constant", constant_values=np.nan
+        )
     nus_zx = pd.DataFrame(nus_zx).to_numpy().T
     if nus_zx.shape[0] < 4:
-        nus_zx = np.pad(nus_zx, ((0, 4 - nus_zx.shape[0]), (0, 0)), "constant", constant_values=np.nan)
+        nus_zx = np.pad(
+            nus_zx, ((0, 4 - nus_zx.shape[0]), (0, 0)), "constant", constant_values=np.nan
+        )
 
     Kf_zx = pd.DataFrame(Kf_zx).to_numpy().T
     rhof_zx = pd.DataFrame(rhof_zx).to_numpy().T
@@ -342,7 +365,9 @@ for profile, _dx in tqdm(zip(profiles, dxs, strict=True), total=len(profiles), d
     np.savetxt(f"{paths.output}/{model_id}/{profile}/xs.txt", xs.reshape(1, len(xs)), fmt="%.3f")
 
     # xmids
-    np.savetxt(f"{paths.output}/{model_id}/{profile}/xmids.txt", xmids.reshape(1, len(xmids)), fmt="%.3f")
+    np.savetxt(
+        f"{paths.output}/{model_id}/{profile}/xmids.txt", xmids.reshape(1, len(xmids)), fmt="%.3f"
+    )
 
     # freqs
     np.savetxt(f"{paths.output}/{model_id}/{profile}/fs.txt", disp_db[0][0][:, 0], fmt="%.2f")

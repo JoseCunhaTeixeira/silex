@@ -16,11 +16,10 @@ import datetime
 import os
 import sys
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from scipy.signal import savgol_filter
-
-import matplotlib.pyplot as plt
 
 from silex.config import Paths
 
@@ -61,7 +60,13 @@ with open(file_path, newline="") as csvfile:
     for row in spamreader:
         if row[0] != "" and row[1] != "":
             date = datetime.datetime.strptime(f"{row[0]}", "%Y-%m-%d %H:%M:%S")
-            if date >= date_start and date <= date_end and date.hour == 0 and date.minute == 0 and date.second == 0:
+            if (
+                date >= date_start
+                and date <= date_end
+                and date.hour == 0
+                and date.minute == 0
+                and date.second == 0
+            ):
                 i = np.where(days == date)[0][0] - 2
                 PZ1[i] = float(row[1])
 PZ1 = abs(PZ1)
@@ -73,7 +78,13 @@ with open(file_path, newline="") as csvfile:
     for row in spamreader:
         if row[0] != "" and row[1] != "":
             date = datetime.datetime.strptime(f"{row[0]}", "%Y-%m-%d %H:%M:%S")
-            if date >= date_start and date <= date_end and date.hour == 0 and date.minute == 0 and date.second == 0:
+            if (
+                date >= date_start
+                and date <= date_end
+                and date.hour == 0
+                and date.minute == 0
+                and date.second == 0
+            ):
                 i = np.where(days == date)[0][0]
                 PZ2[i] = float(row[1])
 PZ2 = abs(PZ2)
@@ -160,7 +171,9 @@ else:
     wl = len(xs) / 4
 for i_date in range(len(days)):
     for y in range(len(profiles)):
-        tmp[i_date, y, :] = savgol_filter(tmp[i_date, y, :], window_length=wl, polyorder=2, mode="nearest")
+        tmp[i_date, y, :] = savgol_filter(
+            tmp[i_date, y, :], window_length=wl, polyorder=2, mode="nearest"
+        )
 
 tmp[nans] = np.nan
 piezo_db[start : end + 1, :, :] = tmp
@@ -198,7 +211,14 @@ ax2[2].set_xticklabels(list(labels), ha="center")
 ax2[2].set_xlabel("Time")
 ax2[2].set_ylabel("Rainfall [mm]")
 ax2[2].tick_params(
-    top=True, labeltop=False, bottom=True, labelbottom=True, left=True, labelleft=True, right=True, labelright=False
+    top=True,
+    labeltop=False,
+    bottom=True,
+    labelbottom=True,
+    left=True,
+    labelleft=True,
+    right=True,
+    labelright=False,
 )
 ax2[2].grid(lw=0.2)
 
@@ -215,7 +235,9 @@ ax2[0].vlines(
     linestyle="--",
 )
 ax2[0].plot(days, -PZ1, color="royalblue", linewidth=0.9)
-ax2[0].plot(days, -piezo_db[:, 0, np.where(xs == 63.0)[0][0]], color="orange", linewidth=1.2, markersize=3)
+ax2[0].plot(
+    days, -piezo_db[:, 0, np.where(xs == 63.0)[0][0]], color="orange", linewidth=1.2, markersize=3
+)
 ax2[0].set_ylim([-4, -1])
 ax2[0].set_xticks(ticks)
 ax2[0].set_xticklabels(list(labels), ha="center")
@@ -223,7 +245,14 @@ ax2[0].set_yticks([-1, -2, -3, -4])
 ax2[0].set_xlabel("")
 ax2[0].set_ylabel("WT level [m]")
 ax2[0].tick_params(
-    top=True, labeltop=False, bottom=True, labelbottom=False, left=True, labelleft=True, right=True, labelright=False
+    top=True,
+    labeltop=False,
+    bottom=True,
+    labelbottom=False,
+    left=True,
+    labelleft=True,
+    right=True,
+    labelright=False,
 )
 ax2[0].grid(lw=0.2)
 
@@ -240,7 +269,9 @@ ax2[1].vlines(
     linestyle="--",
 )
 ax2[1].plot(days, -PZ2, color="royalblue", linewidth=0.9)
-ax2[1].plot(days, -piezo_db[:, 3, np.where(xs == 90.0)[0][0]], color="orange", linewidth=1.2, markersize=3)
+ax2[1].plot(
+    days, -piezo_db[:, 3, np.where(xs == 90.0)[0][0]], color="orange", linewidth=1.2, markersize=3
+)
 ax2[1].set_ylim([-4, -1])
 ax2[1].set_xticks(ticks)
 ax2[1].set_xticklabels(list(labels), ha="center")
@@ -248,8 +279,19 @@ ax2[1].set_yticks([-1, -2, -3, -4])
 ax2[1].set_xlabel("")
 ax2[1].set_ylabel("WT level [m]")
 ax2[1].tick_params(
-    top=True, labeltop=False, bottom=True, labelbottom=False, left=True, labelleft=True, right=True, labelright=False
+    top=True,
+    labeltop=False,
+    bottom=True,
+    labelbottom=False,
+    left=True,
+    labelleft=True,
+    right=True,
+    labelright=False,
 )
 ax2[1].grid(lw=0.2)
 
-fig2.savefig(f"{paths.output}/{model_id}/{site}/results/water_table/PZ1_PZ2.svg", dpi=600, bbox_inches="tight")
+fig2.savefig(
+    f"{paths.output}/{model_id}/{site}/results/water_table/PZ1_PZ2.svg",
+    dpi=600,
+    bbox_inches="tight",
+)

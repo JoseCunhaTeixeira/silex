@@ -8,7 +8,7 @@ import logging
 
 import matplotlib.pyplot as plt
 import numpy as np
-from sigpipe.algorithms.inversion.petro.silex import SilexModel
+from sigpipe.algorithms.inversion.dispersion.petro.silex import SilexModel
 
 from silex.config import Paths
 from silex.data import load_dataset

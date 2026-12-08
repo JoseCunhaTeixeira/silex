@@ -26,9 +26,7 @@ def resample_legacy(
     if "wavelength" in type:
         w = v / f
         func_v = interp1d(w, v, fill_value="extrapolate")  # pyright: ignore[reportArgumentType]
-        w_resamp = (
-            axis_resamp if type == "wavelength" else np.geomspace(min(w), max(w), len(f))
-        )
+        w_resamp = axis_resamp if type == "wavelength" else np.geomspace(min(w), max(w), len(f))
         v_resamp = func_v(w_resamp)
         return np.asarray(w_resamp, dtype=np.float64), np.asarray(v_resamp, dtype=np.float64)
 

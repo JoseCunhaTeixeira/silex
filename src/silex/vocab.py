@@ -2,7 +2,7 @@
 columns are drawn: a port of misc.py's make_vocab and make_forbidden_tokens, checked against the
 bundled model's vocabulary (tests)."""
 
-from sigpipe.objects.silex import END, PAD, START, WATER_TABLE, Generation, Vocabulary
+from sigpipe.objects.inversion.silex import END, PAD, START, WATER_TABLE, Generation, Vocabulary
 
 
 def number_word(value: float) -> str:
