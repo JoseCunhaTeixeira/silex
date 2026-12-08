@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from sigpipe.algorithms.inversion.petro.silex import SilexModel
-from sigpipe.algorithms.inversion.petro.silex_catalog import MODEL_FILES
+from sigpipe.algorithms.inversion.petro.catalog import MODEL_FILES
 
 from silex.data import load_dataset
 from silex.evaluation import evaluate
