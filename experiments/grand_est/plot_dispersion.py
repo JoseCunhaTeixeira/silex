@@ -17,14 +17,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 from _legacy_utils import resample_legacy as resamp
 from scipy.signal import savgol_filter
-from sigpipe.algorithms.inversion.dispersion.petro.silex_catalog import CARD_FILE
+from sigpipe.algorithms.inversion.dispersion.petro.catalog import CARD_FILE
 from sigpipe.objects.inversion.silex import SilexCard
 from tqdm import tqdm
 
 from silex.config import Paths
 
 plt.rcParams.update({"font.size": 12})
-CM = 1 / 2.54
+INCHES_PER_M = 1 / 0.0254
 
 
 ### PARAMS ----------------------------------------------------------------------------------------
@@ -38,10 +38,10 @@ site = "Grand_Est"
 # What the model was trained on: its card (dz_soil/Ns/soils aren't needed here -- they were
 # loaded but never used by this script even in the original).
 card = SilexCard.load(paths.models / model_id / CARD_FILE)
-min_frequency = card.min_frequency
-max_frequency = card.max_frequency
-min_velocity = card.min_velocity
-max_velocity = card.max_velocity
+min_frequency_hz = card.min_frequency_hz
+max_frequency_hz = card.max_frequency_hz
+min_velocity_m_per_s = card.min_velocity_m_per_s
+max_velocity_m_per_s = card.max_velocity_m_per_s
 ### -----------------------------------------------------------------------------------------------
 
 
@@ -68,13 +68,13 @@ for date in dates:
 
 for PROFILE in tqdm(profiles, total=len(profiles)):
     ### Load data ---------------------------------------------------------------------------------
-    xs = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/xs.txt")
-    x_min = np.min(xs)
-    x_max = np.max(xs)
+    xs_m = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/xs.txt")
+    x_min_m = np.min(xs_m)
+    x_max_m = np.max(xs_m)
 
-    fs = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/fs.txt")
+    fs_hz = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/fs.txt")
 
-    Vr_fx = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/Vr_fx.txt")
+    Vr_fx_m_per_s = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/Vr_fx.txt")
     ### -------------------------------------------------------------------------------------------
 
     ### FIELD DISPERSION DATA FILES ---------------------------------------------------------------
@@ -83,46 +83,54 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     files = os.listdir(f"{paths.input}/real_data/{PROFILE}/")
     files = sorted(files, key=lambda x: float(x.split("_")[0]))
 
-    xmids = [float(x.split("_")[0]) for x in files]
-    xmids = sorted(xmids)
+    xmids_m = [float(x.split("_")[0]) for x in files]
+    xmids_m = sorted(xmids_m)
 
     if not os.path.exists(f"{paths.output}/{model_id}/{PROFILE}/"):
         os.makedirs(f"{paths.output}/{model_id}/{PROFILE}/")
     ### -------------------------------------------------------------------------------------------
 
     ### DISP --------------------------------------------------------------------------------------
-    num_plots = len(xmids)
+    num_plots = len(xmids_m)
     subplot_width = int(np.ceil(np.sqrt(num_plots)))
     subplot_height = int(np.ceil(num_plots / subplot_width))
-    fig, ax = plt.subplots(subplot_height, subplot_width, figsize=(19 * CM, 19 * CM), dpi=600)
+    fig, ax = plt.subplots(
+        subplot_height, subplot_width, figsize=(0.19 * INCHES_PER_M, 0.19 * INCHES_PER_M), dpi=600
+    )
     plt_line = 0
     plt_col = 0
 
-    for Vr_f, file, xmid in zip(Vr_fx.T, files, xmids, strict=True):
+    for Vr_f_m_per_s, file, xmid_m in zip(Vr_fx_m_per_s.T, files, xmids_m, strict=True):
         db = np.loadtxt(f"{paths.input}/real_data/{PROFILE}/{file}")
 
-        fs_obs_raw, Vr_obs_raw = db[:, 0], db[:, 1]
+        fs_obs_raw_hz, Vr_obs_raw_m_per_s = db[:, 0], db[:, 1]
 
-        wl = len(Vr_obs_raw) / 4 + 1 if (len(Vr_obs_raw) / 4) % 2 == 0 else len(Vr_obs_raw) / 4
-        Vr_obs_raw = savgol_filter(Vr_obs_raw, window_length=wl, polyorder=2, mode="nearest")
-
-        axis_resamp = np.arange(min_frequency, max_frequency + 1, 1)
-        fs_obs_comp, Vr_obs_comp = resamp(
-            fs_obs_raw, Vr_obs_raw, axis_resamp=axis_resamp, type="frequency"
+        wl = (
+            len(Vr_obs_raw_m_per_s) / 4 + 1
+            if (len(Vr_obs_raw_m_per_s) / 4) % 2 == 0
+            else len(Vr_obs_raw_m_per_s) / 4
         )
-        rms = np.sqrt(np.mean((Vr_obs_comp - Vr_f) ** 2))
-        nrms = rms / (np.max(Vr_obs_comp) - np.min(Vr_obs_comp))
+        Vr_obs_raw_m_per_s = savgol_filter(
+            Vr_obs_raw_m_per_s, window_length=wl, polyorder=2, mode="nearest"
+        )
+
+        axis_resamp_hz = np.arange(min_frequency_hz, max_frequency_hz + 1, 1)
+        fs_obs_comp_hz, Vr_obs_comp_m_per_s = resamp(
+            fs_obs_raw_hz, Vr_obs_raw_m_per_s, axis_resamp=axis_resamp_hz, type="frequency"
+        )
+        rms_m_per_s = np.sqrt(np.mean((Vr_obs_comp_m_per_s - Vr_f_m_per_s) ** 2))
+        nrms = rms_m_per_s / (np.max(Vr_obs_comp_m_per_s) - np.min(Vr_obs_comp_m_per_s))
 
         ax[plt_line, plt_col].plot(
-            fs_obs_raw, Vr_obs_raw, linestyle="dotted", color="black", linewidth=1
+            fs_obs_raw_hz, Vr_obs_raw_m_per_s, linestyle="dotted", color="black", linewidth=1
         )
-        ax[plt_line, plt_col].plot(fs_obs_comp, Vr_obs_comp, color="black", linewidth=1)
-        ax[plt_line, plt_col].plot(fs, Vr_f, color="blue", linestyle="--", linewidth=1)
+        ax[plt_line, plt_col].plot(fs_obs_comp_hz, Vr_obs_comp_m_per_s, color="black", linewidth=1)
+        ax[plt_line, plt_col].plot(fs_hz, Vr_f_m_per_s, color="blue", linestyle="--", linewidth=1)
         ax[plt_line, plt_col].set_ylim([200, 400])
         ax[plt_line, plt_col].set_xlim([5, 50])
         ax[plt_line, plt_col].set_xticks([10, 30, 50])
         ax[plt_line, plt_col].set_title(
-            f"x={xmid:.0f} m\nRMS={rms:.0f} m/s",
+            f"x={xmid_m:.0f} m\nRMS={rms_m_per_s:.0f} m/s",
             fontsize=5,
             y=0.65,
             loc="right",

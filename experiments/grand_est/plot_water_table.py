@@ -24,7 +24,7 @@ from scipy.signal import savgol_filter
 from silex.config import Paths
 
 plt.rcParams.update({"font.size": 12})
-CM = 1 / 2.54
+INCHES_PER_M = 1 / 0.0254
 
 
 ### PARAMS ----------------------------------------------------------------------------------------
@@ -53,7 +53,7 @@ print(f"\nFrom {date_start} to {date_end} -> {N_samples} days")
 
 
 ### LOAD WATER TABLE DATA -------------------------------------------------------------------------
-PZ1 = np.full((N_samples), np.nan)
+PZ1_m = np.full((N_samples), np.nan)
 file_path = f"{paths.input}/water_table/{site}/PZ1.csv"
 with open(file_path, newline="") as csvfile:
     spamreader = csv.reader(csvfile, delimiter=",", quotechar="|")
@@ -68,10 +68,10 @@ with open(file_path, newline="") as csvfile:
                 and date.second == 0
             ):
                 i = np.where(days == date)[0][0] - 2
-                PZ1[i] = float(row[1])
-PZ1 = abs(PZ1)
+                PZ1_m[i] = float(row[1])
+PZ1_m = abs(PZ1_m)
 
-PZ2 = np.full((N_samples), np.nan)
+PZ2_m = np.full((N_samples), np.nan)
 file_path = f"{paths.input}/water_table/{site}/PZ2.csv"
 with open(file_path, newline="") as csvfile:
     spamreader = csv.reader(csvfile, delimiter=",", quotechar="|")
@@ -86,11 +86,11 @@ with open(file_path, newline="") as csvfile:
                 and date.second == 0
             ):
                 i = np.where(days == date)[0][0]
-                PZ2[i] = float(row[1])
-PZ2 = abs(PZ2)
+                PZ2_m[i] = float(row[1])
+PZ2_m = abs(PZ2_m)
 
 
-pluvio = np.zeros((len(days)))
+pluvio_m = np.zeros((len(days)))
 file_path = f"{paths.input}/rain/{site}/rain.csv"
 with open(file_path, newline="") as csvfile:
     spamreader = csv.reader(csvfile, delimiter=",", quotechar="|")
@@ -99,7 +99,7 @@ with open(file_path, newline="") as csvfile:
             date = datetime.datetime.strptime(row[0], "%d/%m/%Y %H:%M:%S")
             if "00:00:00" in row[0] and date >= date_start and date <= date_end:
                 i = np.where(days == date)[0][0]
-                pluvio[i] = float(row[2])
+                pluvio_m[i] = float(row[2]) / 1_000  # the file's rainfall is in mm
 ### -----------------------------------------------------------------------------------------------
 
 
@@ -121,11 +121,11 @@ if "results" in dates:
 
 profiles = ["P1", "P2", "P3", "P4", "P5"]
 
-xs = np.loadtxt(f"{paths.output}/{model_id}/{site}/{dates[-1]}/P1/xs.txt")
-ys = np.arange(0, 23.75, 4.75)
+xs_m = np.loadtxt(f"{paths.output}/{model_id}/{site}/{dates[-1]}/P1/xs.txt")
+ys_m = np.arange(0, 23.75, 4.75)
 
 
-piezo_db = np.full((len(days), len(profiles), len(xs)), np.nan)
+piezo_db_m = np.full((len(days), len(profiles), len(xs_m)), np.nan)
 
 start = None
 for date in dates:
@@ -134,49 +134,61 @@ for date in dates:
         i_date = np.where(days == day)[0][0]
         if start is None:
             start = i_date
-        piezo_db[i_date, 0, :] = np.loadtxt(f"{paths.output}/{model_id}/{site}/{date}/P1/WT_x.txt")
-        piezo_db[i_date, 1, :] = np.loadtxt(f"{paths.output}/{model_id}/{site}/{date}/P2/WT_x.txt")
-        piezo_db[i_date, 2, :] = np.loadtxt(f"{paths.output}/{model_id}/{site}/{date}/P3/WT_x.txt")
-        piezo_db[i_date, 3, :] = np.loadtxt(f"{paths.output}/{model_id}/{site}/{date}/P4/WT_x.txt")
-        piezo_db[i_date, 4, :] = np.loadtxt(f"{paths.output}/{model_id}/{site}/{date}/P5/WT_x.txt")
+        piezo_db_m[i_date, 0, :] = np.loadtxt(
+            f"{paths.output}/{model_id}/{site}/{date}/P1/WT_x.txt"
+        )
+        piezo_db_m[i_date, 1, :] = np.loadtxt(
+            f"{paths.output}/{model_id}/{site}/{date}/P2/WT_x.txt"
+        )
+        piezo_db_m[i_date, 2, :] = np.loadtxt(
+            f"{paths.output}/{model_id}/{site}/{date}/P3/WT_x.txt"
+        )
+        piezo_db_m[i_date, 3, :] = np.loadtxt(
+            f"{paths.output}/{model_id}/{site}/{date}/P4/WT_x.txt"
+        )
+        piezo_db_m[i_date, 4, :] = np.loadtxt(
+            f"{paths.output}/{model_id}/{site}/{date}/P5/WT_x.txt"
+        )
 end = i_date
 
 
-tmp = piezo_db[start : end + 1, :, :]
-nans = np.isnan(tmp)
+tmp_m = piezo_db_m[start : end + 1, :, :]
+nans = np.isnan(tmp_m)
 
 # Interpolate NaN values
 for y in range(len(profiles)):
-    for x in range(len(xs)):
+    for x in range(len(xs_m)):
         if np.any(nans[:, y, x]):
-            df = pd.DataFrame({"days": days, "values": tmp[:, y, x]})
+            df = pd.DataFrame({"days": days, "values": tmp_m[:, y, x]})
             df["values"] = df["values"].interpolate(method="linear")
-            tmp[:, y, x] = df["values"].values
+            tmp_m[:, y, x] = df["values"].values
 
 
 # Temporal smoothing
-if (len(tmp[:, 0, 0]) / 8) % 2 == 0:
-    wl = len(tmp[:, 0, 0]) / 8 + 1
+if (len(tmp_m[:, 0, 0]) / 8) % 2 == 0:
+    wl = len(tmp_m[:, 0, 0]) / 8 + 1
 else:
-    wl = len(tmp[:, 0, 0]) / 8
+    wl = len(tmp_m[:, 0, 0]) / 8
 for y in range(len(profiles)):
-    for x in range(len(xs)):
-        tmp[:, y, x] = savgol_filter(tmp[:, y, x], window_length=wl, polyorder=2, mode="nearest")
+    for x in range(len(xs_m)):
+        tmp_m[:, y, x] = savgol_filter(
+            tmp_m[:, y, x], window_length=wl, polyorder=2, mode="nearest"
+        )
 
 
 # Spatial smoothing over x
-if (len(xs) / 4) % 2 == 0:
-    wl = len(xs) / 4 + 1
+if (len(xs_m) / 4) % 2 == 0:
+    wl = len(xs_m) / 4 + 1
 else:
-    wl = len(xs) / 4
+    wl = len(xs_m) / 4
 for i_date in range(len(days)):
     for y in range(len(profiles)):
-        tmp[i_date, y, :] = savgol_filter(
-            tmp[i_date, y, :], window_length=wl, polyorder=2, mode="nearest"
+        tmp_m[i_date, y, :] = savgol_filter(
+            tmp_m[i_date, y, :], window_length=wl, polyorder=2, mode="nearest"
         )
 
-tmp[nans] = np.nan
-piezo_db[start : end + 1, :, :] = tmp
+tmp_m[nans] = np.nan
+piezo_db_m[start : end + 1, :, :] = tmp_m
 
 
 ticks = [day for day in days if day.day == 1]
@@ -184,12 +196,12 @@ labels = [tick.strftime("%Y") if tick.month == 7 else "" for tick in ticks]
 
 plt.rcParams.update({"font.size": 8})
 
-fig2, ax2 = plt.subplots(3, 1, figsize=(12.1 * CM, 8 * CM), dpi=600)
+fig2, ax2 = plt.subplots(3, 1, figsize=(0.121 * INCHES_PER_M, 0.08 * INCHES_PER_M), dpi=600)
 
 wd = 45
-pluvio_smooth = np.zeros((len(pluvio)))
-for i in range(wd // 2, len(pluvio) - wd // 2):
-    pluvio_smooth[i] = np.nanmean(pluvio[i - wd // 2 : i + wd // 2])
+pluvio_smooth_m = np.zeros((len(pluvio_m)))
+for i in range(wd // 2, len(pluvio_m) - wd // 2):
+    pluvio_smooth_m[i] = np.nanmean(pluvio_m[i - wd // 2 : i + wd // 2])
 
 ax2[2].vlines(
     [
@@ -203,8 +215,8 @@ ax2[2].vlines(
     linewidth=1,
     linestyle="--",
 )
-ax2[2].bar(days, pluvio, color="grey", width=1.2)
-ax2[2].plot(days, pluvio_smooth, color="black", linewidth=1.2)
+ax2[2].bar(days, pluvio_m * 1_000, color="grey", width=1.2)
+ax2[2].plot(days, pluvio_smooth_m * 1_000, color="black", linewidth=1.2)
 ax2[2].set_ylim([0, 20])
 ax2[2].set_xticks(ticks)
 ax2[2].set_xticklabels(list(labels), ha="center")
@@ -234,9 +246,13 @@ ax2[0].vlines(
     linewidth=1,
     linestyle="--",
 )
-ax2[0].plot(days, -PZ1, color="royalblue", linewidth=0.9)
+ax2[0].plot(days, -PZ1_m, color="royalblue", linewidth=0.9)
 ax2[0].plot(
-    days, -piezo_db[:, 0, np.where(xs == 63.0)[0][0]], color="orange", linewidth=1.2, markersize=3
+    days,
+    -piezo_db_m[:, 0, np.where(xs_m == 63.0)[0][0]],
+    color="orange",
+    linewidth=1.2,
+    markersize=3,
 )
 ax2[0].set_ylim([-4, -1])
 ax2[0].set_xticks(ticks)
@@ -268,9 +284,13 @@ ax2[1].vlines(
     linewidth=1,
     linestyle="--",
 )
-ax2[1].plot(days, -PZ2, color="royalblue", linewidth=0.9)
+ax2[1].plot(days, -PZ2_m, color="royalblue", linewidth=0.9)
 ax2[1].plot(
-    days, -piezo_db[:, 3, np.where(xs == 90.0)[0][0]], color="orange", linewidth=1.2, markersize=3
+    days,
+    -piezo_db_m[:, 3, np.where(xs_m == 90.0)[0][0]],
+    color="orange",
+    linewidth=1.2,
+    markersize=3,
 )
 ax2[1].set_ylim([-4, -1])
 ax2[1].set_xticks(ticks)

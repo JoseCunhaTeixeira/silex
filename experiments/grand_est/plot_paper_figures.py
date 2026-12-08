@@ -24,13 +24,13 @@ from matplotlib.colors import ListedColormap
 from scipy.interpolate import RegularGridInterpolator, interp1d
 from scipy.ndimage import generic_filter
 from scipy.signal import savgol_filter
-from sigpipe.algorithms.inversion.dispersion.petro.silex_catalog import CARD_FILE
+from sigpipe.algorithms.inversion.dispersion.petro.catalog import CARD_FILE
 from sigpipe.objects.inversion.silex import SilexCard
 
 from silex.config import Paths
 
 plt.rcParams.update({"font.size": 8})
-CM = 1 / 2.54
+INCHES_PER_M = 1 / 0.0254
 
 
 ### PARAMS ----------------------------------------------------------------------------------------
@@ -47,12 +47,12 @@ site = "Grand_Est"
 ### FORMATS ---------------------------------------------------------------------------------------
 # How the model's training drew its columns: its card's generation.
 generation = SilexCard.load(paths.models / model_id / CARD_FILE).generation
-dz_soil = generation.thickness_step
-dz_vel = generation.depth_step
-max_z = generation.max_depth
+dz_soil_m = generation.thickness_step_m
+dz_vel_m = generation.depth_step_m
+max_z_m = generation.max_depth_m
 soils = [soil.value for soil in generation.soils]
 Ns = list(generation.coordination_numbers)
-WTs = generation.water_table_depths.tolist()
+WTs_m = generation.water_table_depths_m.tolist()
 ### -----------------------------------------------------------------------------------------------
 
 
@@ -92,37 +92,61 @@ cmap_entropy = cm.romaO_r
 ### -----------------------------------------------------------------------------------------------
 if len(periods) == 1:
     fig_soils_Ns, axs_soils_Ns = plt.subplots(
-        5, 2, figsize=(18.4 * CM, 28 / 2 * CM), dpi=600, gridspec_kw={"hspace": 0.5, "wspace": 0.1}
+        5,
+        2,
+        figsize=(0.184 * INCHES_PER_M, 0.28 / 2 * INCHES_PER_M),
+        dpi=600,
+        gridspec_kw={"hspace": 0.5, "wspace": 0.1},
     )
     fig_mums, axs_mums = plt.subplots(
         5,
         1,
-        figsize=(18.4 / 2.1 * CM, 13 * CM),
+        figsize=(0.184 / 2.1 * INCHES_PER_M, 0.13 * INCHES_PER_M),
         dpi=600,
         gridspec_kw={"hspace": 0.5, "wspace": 0.1},
     )
     fig_VSs, axs_VSs = plt.subplots(
-        5, 2, figsize=(18.4 * CM, 28 / 2 * CM), dpi=600, gridspec_kw={"hspace": 0.5, "wspace": 0.1}
+        5,
+        2,
+        figsize=(0.184 * INCHES_PER_M, 0.28 / 2 * INCHES_PER_M),
+        dpi=600,
+        gridspec_kw={"hspace": 0.5, "wspace": 0.1},
     )
     fig_soil_N_entropy, axs_soil_N_entropy = plt.subplots(
         5,
         1,
-        figsize=(18.4 / 2.1 * CM, 13 * CM),
+        figsize=(0.184 / 2.1 * INCHES_PER_M, 0.13 * INCHES_PER_M),
         dpi=600,
         gridspec_kw={"hspace": 0.5, "wspace": 0.1},
     )
 elif len(periods) == 2:
     fig_soils_Ns, axs_soils_Ns = plt.subplots(
-        11, 2, figsize=(18.4 * CM, 28 * CM), dpi=600, gridspec_kw={"hspace": 0.5, "wspace": 0.1}
+        11,
+        2,
+        figsize=(0.184 * INCHES_PER_M, 0.28 * INCHES_PER_M),
+        dpi=600,
+        gridspec_kw={"hspace": 0.5, "wspace": 0.1},
     )
     fig_mums, axs_mums = plt.subplots(
-        5, 2, figsize=(18.4 * CM, 13 * CM), dpi=600, gridspec_kw={"hspace": 0.5, "wspace": 0.1}
+        5,
+        2,
+        figsize=(0.184 * INCHES_PER_M, 0.13 * INCHES_PER_M),
+        dpi=600,
+        gridspec_kw={"hspace": 0.5, "wspace": 0.1},
     )
     fig_VSs, axs_VSs = plt.subplots(
-        11, 2, figsize=(18.4 * CM, 28 * CM), dpi=600, gridspec_kw={"hspace": 0.5, "wspace": 0.1}
+        11,
+        2,
+        figsize=(0.184 * INCHES_PER_M, 0.28 * INCHES_PER_M),
+        dpi=600,
+        gridspec_kw={"hspace": 0.5, "wspace": 0.1},
     )
     fig_soil_N_entropy, axs_soil_N_entropy = plt.subplots(
-        5, 2, figsize=(18.4 * CM, 13 * CM), dpi=600, gridspec_kw={"hspace": 0.5, "wspace": 0.1}
+        5,
+        2,
+        figsize=(0.184 * INCHES_PER_M, 0.13 * INCHES_PER_M),
+        dpi=600,
+        gridspec_kw={"hspace": 0.5, "wspace": 0.1},
     )
 
 existing_results = sorted(os.listdir(f"{paths.output}/{model_id}/{site}/"))
@@ -165,16 +189,16 @@ for i_period, period in enumerate(periods):
     dates = dates[dates.isin(existing_results)]
     N_dates = len(dates)
 
-    xs = np.loadtxt(
+    xs_m = np.loadtxt(
         f"{paths.output}/{model_id}/{site}/{dates[0].strftime('%Y-%m-%d')}/{profiles[0]}/xs.txt"
     )
-    Nx = len(xs)
+    Nx = len(xs_m)
 
     soil_xyzt = np.full((Nx, Nprofiles, Nz_soil, N_dates), np.nan)
     N_xyzt = np.full((Nx, Nprofiles, Nz_soil, N_dates), np.nan)
-    WT_xyt = np.full((Nx, Nprofiles, N_dates), np.nan)
-    mum_xyzt = np.full((Nx, Nprofiles, Nz_vel, N_dates), np.nan)
-    Vs_xyzt = np.full((Nx, Nprofiles, Nz_vel, N_dates), np.nan)
+    WT_xyt_m = np.full((Nx, Nprofiles, N_dates), np.nan)
+    mum_xyzt_pa = np.full((Nx, Nprofiles, Nz_vel, N_dates), np.nan)
+    Vs_xyzt_m_per_s = np.full((Nx, Nprofiles, Nz_vel, N_dates), np.nan)
 
     for i_date, date in enumerate(dates):
         for i_profile, profile in enumerate(profiles):
@@ -182,21 +206,21 @@ for i_period, period in enumerate(periods):
             if not os.path.exists(path):
                 SystemError(f"ERROR: {path} does not exist.")
 
-            z_zx = np.loadtxt(f"{path}/z_zx.txt")
-            zs_lengths_x = [len(zs) - np.isnan(zs).sum() for zs in z_zx.T]
+            z_zx_m = np.loadtxt(f"{path}/z_zx.txt")
+            zs_lengths_x = [len(zs_m) - np.isnan(zs_m).sum() for zs_m in z_zx_m.T]
             longest_col_index = np.argmax(zs_lengths_x)
-            zs = z_zx[:, longest_col_index]
+            zs_m = z_zx_m[:, longest_col_index]
 
             # max_z = np.loadtxt(f'{path}/max_z.txt')
 
-            xs = np.loadtxt(f"{path}/xs.txt")
+            xs_m = np.loadtxt(f"{path}/xs.txt")
 
-            x_min = np.min(xs)
-            x_max = np.max(xs)
+            x_min_m = np.min(xs_m)
+            x_max_m = np.max(xs_m)
 
-            fs = np.loadtxt(f"{path}/fs.txt")
+            fs_hz = np.loadtxt(f"{path}/fs.txt")
 
-            thick_zx = np.loadtxt(f"{path}/thick_zx.txt")
+            thick_zx_m = np.loadtxt(f"{path}/thick_zx.txt")
 
             soil_zx = np.loadtxt(f"{path}/soil_zx.txt", dtype=str)
             soil_int_zx = []
@@ -206,53 +230,53 @@ for i_period, period in enumerate(periods):
                 soil_to_int[soil] = i + 1
             int_to_soil = {val: key for key, val in soil_to_int.items()}
 
-            for i, (soil_z, thick_z) in enumerate(zip(soil_zx.T, thick_zx.T)):
+            for i, (soil_z, thick_z_m) in enumerate(zip(soil_zx.T, thick_zx_m.T)):
                 log = []
-                for soil, thick in zip(soil_z, thick_z):
+                for soil, thick_m in zip(soil_z, thick_z_m):
                     if soil != "None":
-                        log.extend([soil_to_int[soil]] * int(thick / dz_soil))
+                        log.extend([soil_to_int[soil]] * int(thick_m / dz_soil_m))
                 soil_int_zx.append(log)
             soil_int_zx = pd.DataFrame(soil_int_zx)
             soil_int_zx = soil_int_zx.fillna(0)
             soil_int_zx = soil_int_zx.to_numpy().T
 
-            thick_zx = np.loadtxt(f"{path}/thick_zx.txt")
+            thick_zx_m = np.loadtxt(f"{path}/thick_zx.txt")
 
             N_zx = np.loadtxt(f"{path}/N_zx.txt")
             N_int_zx = []
-            for i, (N_z, thick_z) in enumerate(zip(N_zx.T, thick_zx.T)):
+            for i, (N_z, thick_z_m) in enumerate(zip(N_zx.T, thick_zx_m.T)):
                 log = []
-                for N, thick in zip(N_z, thick_z):
+                for N, thick_m in zip(N_z, thick_z_m):
                     if ~np.isnan(N):
-                        log.extend([int(N)] * int(thick / dz_soil))
+                        log.extend([int(N)] * int(thick_m / dz_soil_m))
                 N_int_zx.append(log)
             N_int_zx = pd.DataFrame(N_int_zx)
             N_int_zx = N_int_zx.to_numpy().T
 
-            WT_x = -np.loadtxt(f"{path}/WT_x.txt")
+            WT_x_m = -np.loadtxt(f"{path}/WT_x.txt")
 
-            mum_zx = np.loadtxt(f"{path}/mum_zx.txt")
+            mum_zx_pa = np.loadtxt(f"{path}/mum_zx.txt")
 
-            Vs_zx = np.loadtxt(f"{path}/Vs_zx.txt")
+            Vs_zx_m_per_s = np.loadtxt(f"{path}/Vs_zx.txt")
 
             soil_xyzt[:, i_profile, 0 : soil_int_zx.shape[0], i_date] = soil_int_zx.T
             N_xyzt[:, i_profile, 0 : N_int_zx.shape[0], i_date] = N_int_zx.T
-            WT_xyt[:, i_profile, i_date] = WT_x
-            mum_xyzt[:, i_profile, 0 : mum_zx.shape[0], i_date] = mum_zx.T
-            Vs_xyzt[:, i_profile, 0 : Vs_zx.shape[0], i_date] = Vs_zx.T
+            WT_xyt_m[:, i_profile, i_date] = WT_x_m
+            mum_xyzt_pa[:, i_profile, 0 : mum_zx_pa.shape[0], i_date] = mum_zx_pa.T
+            Vs_xyzt_m_per_s[:, i_profile, 0 : Vs_zx_m_per_s.shape[0], i_date] = Vs_zx_m_per_s.T
 
-    soil_xyzt = soil_xyzt[:, :, 0 : int(max_z / dz_soil), :]
-    N_xyzt = N_xyzt[:, :, 0 : int(max_z / dz_soil), :]
-    mum_xyzt = mum_xyzt[:, :, 0 : int(max_z / dz_vel), :]
-    Vs_xyzt = Vs_xyzt[:, :, 0 : int(max_z / dz_vel), :]
+    soil_xyzt = soil_xyzt[:, :, 0 : int(max_z_m / dz_soil_m), :]
+    N_xyzt = N_xyzt[:, :, 0 : int(max_z_m / dz_soil_m), :]
+    mum_xyzt_pa = mum_xyzt_pa[:, :, 0 : int(max_z_m / dz_vel_m), :]
+    Vs_xyzt_m_per_s = Vs_xyzt_m_per_s[:, :, 0 : int(max_z_m / dz_vel_m), :]
     Nz_soil = soil_xyzt.shape[2]
-    Nz_vel = mum_xyzt.shape[2]
+    Nz_vel = mum_xyzt_pa.shape[2]
 
     soil_xyz = np.full(soil_xyzt.shape[0:3], np.nan)
     N_xyz = np.full(N_xyzt.shape[0:3], np.nan)
-    WT_xy = np.full(WT_xyt.shape[0:2], np.nan)
-    mum_xyz = np.full(mum_xyzt.shape[0:3], np.nan)
-    Vs_xyz = np.full(mum_xyzt.shape[0:3], np.nan)
+    WT_xy_m = np.full(WT_xyt_m.shape[0:2], np.nan)
+    mum_xyz_pa = np.full(mum_xyzt_pa.shape[0:3], np.nan)
+    Vs_xyz_m_per_s = np.full(mum_xyzt_pa.shape[0:3], np.nan)
 
     soil_int_zx = np.where(np.isnan(soil_int_zx), 0, soil_int_zx)
     smoothed_soil_int_zx = generic_filter(soil_int_zx, mode_filter_count, size=(1, 3))
@@ -265,8 +289,8 @@ for i_period, period in enumerate(periods):
     i_comb = 1
     for soil in list(soil_to_int.values())[1:]:
         for N in Ns:
-            for WT in WTs:
-                comb_to_int[(soil, N, -WT)] = i_comb
+            for WT_m in WTs_m:
+                comb_to_int[(soil, N, -WT_m)] = i_comb
                 i_comb += 1
 
     soil_N_xyzp = np.full(
@@ -278,15 +302,15 @@ for i_period, period in enumerate(periods):
 
     for i_profile in range(Nprofiles):
         for i_x in range(Nx):
-            WT_t = WT_xyt[i_x, i_profile, :]
+            WT_t_m = WT_xyt_m[i_x, i_profile, :]
 
             for i_z in range(Nz_soil):
                 soil_t = soil_xyzt[i_x, i_profile, i_z, :]
                 N_t = N_xyzt[i_x, i_profile, i_z, :]
 
                 soil_N_t = [
-                    (soil, N, WT)
-                    for soil, N, WT in zip(soil_t, N_t, WT_t)
+                    (soil, N, WT_m)
+                    for soil, N, WT_m in zip(soil_t, N_t, WT_t_m)
                     if soil != 0 and not np.isnan(N)
                 ]
                 soil_N_t_comb = [comb_to_int[soil_N] for soil_N in soil_N_t]
@@ -327,28 +351,28 @@ for i_period, period in enumerate(periods):
 
     for i_profile in range(Nprofiles):
         for i_x in range(Nx):
-            WT_t = WT_xyt[i_x, i_profile, :]
-            WT_xy[i_x, i_profile] = np.mean(WT_t)
+            WT_t_m = WT_xyt_m[i_x, i_profile, :]
+            WT_xy_m[i_x, i_profile] = np.mean(WT_t_m)
 
     for i_profile in range(Nprofiles):
         for i_x in range(Nx):
             for i_z in range(Nz_vel):
-                mum_t = mum_xyzt[i_x, i_profile, i_z, :]
-                mum_t = mum_t[~np.isnan(mum_t)]
-                if mum_t.size != 0:
-                    mum_xyz[i_x, i_profile, i_z] = np.mean(mum_t)
+                mum_t_pa = mum_xyzt_pa[i_x, i_profile, i_z, :]
+                mum_t_pa = mum_t_pa[~np.isnan(mum_t_pa)]
+                if mum_t_pa.size != 0:
+                    mum_xyz_pa[i_x, i_profile, i_z] = np.mean(mum_t_pa)
                 else:
-                    mum_xyz[i_x, i_profile, i_z] = 0
+                    mum_xyz_pa[i_x, i_profile, i_z] = 0
 
     for i_profile in range(Nprofiles):
         for i_x in range(Nx):
             for i_z in range(Nz_vel):
-                Vs_t = Vs_xyzt[i_x, i_profile, i_z, :]
-                Vs_t = Vs_t[~np.isnan(Vs_t)]
-                if Vs_t.size != 0:
-                    Vs_xyz[i_x, i_profile, i_z] = np.mean(Vs_t)
+                Vs_t_m_per_s = Vs_xyzt_m_per_s[i_x, i_profile, i_z, :]
+                Vs_t_m_per_s = Vs_t_m_per_s[~np.isnan(Vs_t_m_per_s)]
+                if Vs_t_m_per_s.size != 0:
+                    Vs_xyz_m_per_s[i_x, i_profile, i_z] = np.mean(Vs_t_m_per_s)
                 else:
-                    Vs_xyz[i_x, i_profile, i_z] = 0
+                    Vs_xyz_m_per_s[i_x, i_profile, i_z] = 0
 
     # Small spatial smoothing over x
     for i_profile in range(Nprofiles):
@@ -368,21 +392,21 @@ for i_period, period in enumerate(periods):
             wl = Nx / 4 + 1
         else:
             wl = Nx / 4
-        WT_xy[:, i_profile] = savgol_filter(
-            WT_xy[:, i_profile], window_length=wl, polyorder=2, mode="nearest"
+        WT_xy_m[:, i_profile] = savgol_filter(
+            WT_xy_m[:, i_profile], window_length=wl, polyorder=2, mode="nearest"
         )
 
     for i_profile in range(Nprofiles):
-        mum_xz = mum_xyz[:, i_profile, :]
-        mum_xz = generic_filter(mum_xz, mode_filter_mean, size=(3, 3))
-        mum_xz = generic_filter(mum_xz, mode_filter_mean, size=(3, 3))
-        mum_xyz[:, i_profile, :] = mum_xz
+        mum_xz_pa = mum_xyz_pa[:, i_profile, :]
+        mum_xz_pa = generic_filter(mum_xz_pa, mode_filter_mean, size=(3, 3))
+        mum_xz_pa = generic_filter(mum_xz_pa, mode_filter_mean, size=(3, 3))
+        mum_xyz_pa[:, i_profile, :] = mum_xz_pa
 
     for i_profile in range(Nprofiles):
-        Vs_xz = Vs_xyz[:, i_profile, :]
-        Vs_xz = generic_filter(Vs_xz, mode_filter_mean, size=(3, 3))
-        Vs_xz = generic_filter(Vs_xz, mode_filter_mean, size=(3, 3))
-        Vs_xyz[:, i_profile, :] = Vs_xz
+        Vs_xz_m_per_s = Vs_xyz_m_per_s[:, i_profile, :]
+        Vs_xz_m_per_s = generic_filter(Vs_xz_m_per_s, mode_filter_mean, size=(3, 3))
+        Vs_xz_m_per_s = generic_filter(Vs_xz_m_per_s, mode_filter_mean, size=(3, 3))
+        Vs_xyz_m_per_s[:, i_profile, :] = Vs_xz_m_per_s
 
     soil_xyz = np.where(soil_xyz == 0, np.nan, soil_xyz)
     N_xyz = np.where(N_xyz == 0, np.nan, N_xyz)
@@ -390,18 +414,18 @@ for i_period, period in enumerate(periods):
     for i_profile, profile in enumerate(profiles):
         # Plot soil and N
         ax_soil_N = axs_soils_Ns[i_profile + (5 * i_period) + shift, :]
-        zs = np.linspace(0, -Nz_soil * dz_soil, Nz_soil)
+        zs_m = np.linspace(0, -Nz_soil * dz_soil_m, Nz_soil)
         im1 = ax_soil_N[0].pcolormesh(
-            xs,
-            zs,
+            xs_m,
+            zs_m,
             soil_xyz[:, i_profile, :].T,
             cmap=cmap_soil,
             vmin=1,
             vmax=len(int_to_soil) - 1,
             rasterized=True,
         )
-        ax_soil_N[0].plot(xs, WT_xy[:, i_profile], color="k", linewidth=1, linestyle="--")
-        ax_soil_N[0].set_ylim([-max_z, 0])
+        ax_soil_N[0].plot(xs_m, WT_xy_m[:, i_profile], color="k", linewidth=1, linestyle="--")
+        ax_soil_N[0].set_ylim([-max_z_m, 0])
         ax_soil_N[0].set_ylabel("Depth [m]")
         ax_soil_N[0].set_yticks([0, -10, -20])
         ax_soil_N[0].set_yticklabels([0, -10, -20])
@@ -452,9 +476,9 @@ for i_period, period in enumerate(periods):
                 right=True,
             )
         im2 = ax_soil_N[1].pcolormesh(
-            xs, zs, N_xyz[:, i_profile, :].T, cmap=cmap_N, vmin=6, vmax=10, rasterized=True
+            xs_m, zs_m, N_xyz[:, i_profile, :].T, cmap=cmap_N, vmin=6, vmax=10, rasterized=True
         )
-        ax_soil_N[1].plot(xs, WT_xy[:, i_profile], color="k", linewidth=1, linestyle="--")
+        ax_soil_N[1].plot(xs_m, WT_xy_m[:, i_profile], color="k", linewidth=1, linestyle="--")
         ax_soil_N[1].tick_params(
             which="both",
             labelbottom=False,
@@ -466,7 +490,7 @@ for i_period, period in enumerate(periods):
             left=True,
             right=True,
         )
-        ax_soil_N[1].set_ylim([-max_z, 0])
+        ax_soil_N[1].set_ylim([-max_z_m, 0])
         ax_soil_N[1].set_ylabel("")
         ax_soil_N[1].set_yticks([0, -10, -20])
         ax_soil_N[1].set_xticks([0, 25, 50, 75, 100, 125])
@@ -518,17 +542,17 @@ for i_period, period in enumerate(periods):
             ax_soil_N_entropy = axs_soil_N_entropy[i_profile]
         elif len(periods) == 2:
             ax_soil_N_entropy = axs_soil_N_entropy[i_profile, i_period]
-        zs = np.linspace(0, -Nz_soil * dz_soil, Nz_soil)
+        zs_m = np.linspace(0, -Nz_soil * dz_soil_m, Nz_soil)
         im8 = ax_soil_N_entropy.pcolormesh(
-            xs,
-            zs,
+            xs_m,
+            zs_m,
             soil_N_entropy_xyz[:, i_profile, :].T,
             cmap=cmap_entropy,
             vmin=0,
             vmax=1,
             rasterized=True,
         )
-        ax_soil_N_entropy.set_ylim([-max_z, 0])
+        ax_soil_N_entropy.set_ylim([-max_z_m, 0])
         ax_soil_N_entropy.set_yticks([0, -10, -20])
         ax_soil_N_entropy.set_xticks([0, 25, 50, 75, 100, 125])
         ax_soil_N_entropy.minorticks_on()
@@ -631,18 +655,18 @@ for i_period, period in enumerate(periods):
             ax_mums = axs_mums[i_profile]
         elif len(periods) == 2:
             ax_mums = axs_mums[i_profile, i_period]
-        zs = np.linspace(0, -Nz_vel * dz_vel, Nz_vel)
+        zs_m = np.linspace(0, -Nz_vel * dz_vel_m, Nz_vel)
         cmap = "terrain"
         im3 = ax_mums.pcolormesh(
-            xs,
-            zs,
-            mum_xyz[:, i_profile, :].T / 1_000_000_000,
+            xs_m,
+            zs_m,
+            mum_xyz_pa[:, i_profile, :].T / 1_000_000_000,
             cmap=cmap,
             vmin=0.1,
             vmax=0.4,
             rasterized=True,
         )
-        ax_mums.set_ylim([-max_z, 0])
+        ax_mums.set_ylim([-max_z_m, 0])
         ax_mums.set_yticks([0, -10, -20])
         ax_mums.set_xticks([0, 25, 50, 75, 100, 125])
         ax_mums.minorticks_on()
@@ -742,12 +766,18 @@ for i_period, period in enumerate(periods):
 
         # Plot Vs
         ax_VS = axs_VSs[i_profile + (5 * i_period) + shift, :]
-        zs = np.linspace(0, -Nz_vel * dz_vel, Nz_vel)
+        zs_m = np.linspace(0, -Nz_vel * dz_vel_m, Nz_vel)
         cmap = "terrain"
         im4 = ax_VS[0].pcolormesh(
-            xs, zs, Vs_xyz[:, i_profile, :].T, cmap=cmap, vmin=200, vmax=600, rasterized=True
+            xs_m,
+            zs_m,
+            Vs_xyz_m_per_s[:, i_profile, :].T,
+            cmap=cmap,
+            vmin=200,
+            vmax=600,
+            rasterized=True,
         )
-        ax_VS[0].set_ylim([-max_z, 0])
+        ax_VS[0].set_ylim([-max_z_m, 0])
         ax_VS[0].set_ylabel("Depth [m]")
         ax_VS[0].set_yticks([0, -10, -20])
         ax_VS[0].set_yticklabels([0, -10, -20])
@@ -799,9 +829,9 @@ for i_period, period in enumerate(periods):
             )
         cmap = "terrain"
         im5 = ax_VS[1].pcolormesh(
-            xs,
-            zs,
-            np.full_like(Vs_xyz[:, i_profile, :].T, np.nan),
+            xs_m,
+            zs_m,
+            np.full_like(Vs_xyz_m_per_s[:, i_profile, :].T, np.nan),
             cmap=cmap,
             vmin=200,
             vmax=600,
@@ -818,7 +848,7 @@ for i_period, period in enumerate(periods):
             left=True,
             right=True,
         )
-        ax_VS[1].set_ylim([-max_z, 0])
+        ax_VS[1].set_ylim([-max_z_m, 0])
         ax_VS[1].set_ylabel("")
         ax_VS[1].set_yticks([0, -10, -20])
         ax_VS[1].set_xticks([0, 25, 50, 75, 100, 125])
@@ -868,14 +898,14 @@ for i_period, period in enumerate(periods):
     soil_xyz = soil_xyz[:, :, ::-1]
 
     dpi = 300
-    width_inches = 16
-    height_inches = 9
-    window_size = (width_inches * dpi, height_inches * dpi)
+    width_m = 0.4064
+    height_m = 0.2286
+    window_size = (round(width_m * INCHES_PER_M * dpi), round(height_m * INCHES_PER_M * dpi))
 
     data = pv.ImageData()
     data.dimensions = np.array(soil_xyz.shape) + 1
     data.origin = (0, 0, -20)
-    data.spacing = (3.0, 5, dz_soil)
+    data.spacing = (3.0, 5, dz_soil_m)
     data.cell_data["Soil type"] = soil_xyz.flatten(order="F")
     plotter = pv.Plotter(off_screen=True, window_size=window_size)
     plotter.add_mesh(
@@ -939,21 +969,26 @@ for i_period, period in enumerate(periods):
         slices, scalars="Soil type", cmap=cmap_soil, edge_color="k", line_width=1, clim=[1, 4]
     )
 
-    d = 0.05
+    d_m = 0.05
     for i_profile, profile in enumerate(profiles):
-        new_xs = np.arange(np.min(xs), np.max(xs) + d, d)
-        interfunc = interp1d(xs, WT_xy[:, i_profile], kind="cubic")
-        new_WT = interfunc(new_xs)
-        new_WT = np.pad(
-            new_WT, (int(1.5 / d), int(1.5 / d)), mode="constant", constant_values=(np.nan, np.nan)
+        new_xs_m = np.arange(np.min(xs_m), np.max(xs_m) + d_m, d_m)
+        interfunc = interp1d(xs_m, WT_xy_m[:, i_profile], kind="cubic")
+        new_WT_m = interfunc(new_xs_m)
+        new_WT_m = np.pad(
+            new_WT_m,
+            (int(1.5 / d_m), int(1.5 / d_m)),
+            mode="constant",
+            constant_values=(np.nan, np.nan),
         )
 
         chunk_size = 10
-        for start in range(chunk_size, len(new_WT), 2 * chunk_size):
-            new_WT[start : start + chunk_size] = np.nan
+        for start in range(chunk_size, len(new_WT_m), 2 * chunk_size):
+            new_WT_m[start : start + chunk_size] = np.nan
 
-        new_xs = np.arange(0, 129 + d, d)
-        points = np.c_[new_xs, np.full_like(new_xs, i_profile * 5 + 0.2 + 1 * i_profile), new_WT]
+        new_xs_m = np.arange(0, 129 + d_m, d_m)
+        points = np.c_[
+            new_xs_m, np.full_like(new_xs_m, i_profile * 5 + 0.2 + 1 * i_profile), new_WT_m
+        ]
         curve = pv.PolyData(points)
         plotter.add_mesh(curve, color="black", line_width=10)
 
@@ -976,14 +1011,14 @@ for i_period, period in enumerate(periods):
     colors = ["tab:blue", "tab:cyan", "tab:green", "tab:orange", "tab:red"]
 
     dpi = 300
-    width_inches = 16
-    height_inches = 9
-    window_size = (width_inches * dpi, height_inches * dpi)
+    width_m = 0.4064
+    height_m = 0.2286
+    window_size = (round(width_m * INCHES_PER_M * dpi), round(height_m * INCHES_PER_M * dpi))
 
     data = pv.ImageData()
     data.dimensions = np.array(N_xyz.shape) + 1
     data.origin = (0, 0, -20)
-    data.spacing = (3, 5, dz_soil)
+    data.spacing = (3, 5, dz_soil_m)
     data.cell_data["N"] = N_xyz.flatten(order="F")
     plotter = pv.Plotter(off_screen=True, window_size=window_size)
     plotter.add_mesh(data, scalars="N", cmap=cmap_N, edge_color="k", line_width=1, clim=[6, 10])
@@ -1037,21 +1072,26 @@ for i_period, period in enumerate(periods):
     plotter = pv.Plotter(off_screen=True, window_size=window_size)
     plotter.add_mesh(slices, scalars="N", cmap=cmap_N, edge_color="k", line_width=1, clim=[6, 10])
 
-    d = 0.05
+    d_m = 0.05
     for i_profile, profile in enumerate(profiles):
-        new_xs = np.arange(np.min(xs), np.max(xs) + d, d)
-        interfunc = interp1d(xs, WT_xy[:, i_profile], kind="cubic")
-        new_WT = interfunc(new_xs)
-        new_WT = np.pad(
-            new_WT, (int(1.5 / d), int(1.5 / d)), mode="constant", constant_values=(np.nan, np.nan)
+        new_xs_m = np.arange(np.min(xs_m), np.max(xs_m) + d_m, d_m)
+        interfunc = interp1d(xs_m, WT_xy_m[:, i_profile], kind="cubic")
+        new_WT_m = interfunc(new_xs_m)
+        new_WT_m = np.pad(
+            new_WT_m,
+            (int(1.5 / d_m), int(1.5 / d_m)),
+            mode="constant",
+            constant_values=(np.nan, np.nan),
         )
 
         chunk_size = 10  # Number of consecutive values to replace
-        for start in range(chunk_size, len(new_WT), 2 * chunk_size):
-            new_WT[start : start + chunk_size] = np.nan
+        for start in range(chunk_size, len(new_WT_m), 2 * chunk_size):
+            new_WT_m[start : start + chunk_size] = np.nan
 
-        new_xs = np.arange(0, 129 + d, d)
-        points = np.c_[new_xs, np.full_like(new_xs, i_profile * 5 + 0.2 + 1 * i_profile), new_WT]
+        new_xs_m = np.arange(0, 129 + d_m, d_m)
+        points = np.c_[
+            new_xs_m, np.full_like(new_xs_m, i_profile * 5 + 0.2 + 1 * i_profile), new_WT_m
+        ]
         curve = pv.PolyData(points)
         plotter.add_mesh(curve, color="black", line_width=10)
 
@@ -1069,34 +1109,34 @@ for i_period, period in enumerate(periods):
         f"{paths.output}/{model_id}/{site}/results/{name}/[{period[0]}_{period[-1]}]_N_slices.svg"
     )
 
-    mum_xyz = mum_xyz[:, :, ::-1] / 1_000_000_000
+    mum_xyz_pa = mum_xyz_pa[:, :, ::-1]
 
-    ys = np.arange(0, 19 + 4.75, 4.75)
+    ys_m = np.arange(0, 19 + 4.75, 4.75)
 
-    d = 0.1
-    new_xs = np.arange(np.min(xs), np.max(xs) + d, d)
-    new_ys = np.arange(np.min(ys), np.max(ys) + d, d)
-    new_zs = np.arange(np.min(zs), np.max(zs) + d, d)
-    new_xs_g, new_ys_g, new_zs_g = np.meshgrid(new_xs, new_ys, new_zs)
-    new_points = (new_xs_g, new_ys_g, new_zs_g)
+    d_m = 0.1
+    new_xs_m = np.arange(np.min(xs_m), np.max(xs_m) + d_m, d_m)
+    new_ys_m = np.arange(np.min(ys_m), np.max(ys_m) + d_m, d_m)
+    new_zs_m = np.arange(np.min(zs_m), np.max(zs_m) + d_m, d_m)
+    new_xs_g_m, new_ys_g_m, new_zs_g_m = np.meshgrid(new_xs_m, new_ys_m, new_zs_m)
+    new_points = (new_xs_g_m, new_ys_g_m, new_zs_g_m)
 
     interfunc = RegularGridInterpolator(
-        (xs, ys, zs), mum_xyz, method="cubic", bounds_error=False, fill_value=None
+        (xs_m, ys_m, zs_m), mum_xyz_pa, method="cubic", bounds_error=False, fill_value=None
     )
-    new_mum_xyz = interfunc(new_points)
+    new_mum_xyz_pa = interfunc(new_points)
     print("Interpolation done")
 
-    new_mum_xyz = new_mum_xyz.swapaxes(0, 1)
-    new_mum_xyz = np.flip(new_mum_xyz, axis=2)
-    mum_xyz = new_mum_xyz
+    new_mum_xyz_pa = new_mum_xyz_pa.swapaxes(0, 1)
+    new_mum_xyz_pa = np.flip(new_mum_xyz_pa, axis=2)
+    mum_xyz_pa = new_mum_xyz_pa
 
-    nums.append(mum_xyz)
+    nums.append(mum_xyz_pa)
 
     data = pv.ImageData()
-    data.dimensions = np.array(mum_xyz.shape) + 1
+    data.dimensions = np.array(mum_xyz_pa.shape) + 1
     data.origin = (0, 0, -20)
-    data.spacing = (d, d, d)
-    data.cell_data["mum"] = mum_xyz.flatten(order="F")
+    data.spacing = (d_m, d_m, d_m)
+    data.cell_data["mum"] = mum_xyz_pa.flatten(order="F") / 1_000_000_000  # shown in GPa
     cmap = "terrain"
     plotter = pv.Plotter(off_screen=True, window_size=window_size)
     plotter.add_mesh(data, scalars="mum", cmap=cmap, clim=[0.1, 0.4])
@@ -1120,9 +1160,9 @@ for i_period, period in enumerate(periods):
         f"{paths.output}/{model_id}/{site}/results/{name}/[{period[0]}_{period[-1]}]_mum_cube.svg"
     )
 
-    min = 0.1
-    max = 0.16
-    channels = data.threshold([min, max])
+    min_mum_pa = 100_000_000
+    max_mum_pa = 160_000_000
+    channels = data.threshold([min_mum_pa / 1_000_000_000, max_mum_pa / 1_000_000_000])
     cmap = "terrain"
     plotter = pv.Plotter(off_screen=True, window_size=window_size)
     plotter.add_mesh(channels, scalars="mum", cmap=cmap, clim=[0.1, 0.4])
@@ -1143,12 +1183,12 @@ for i_period, period in enumerate(periods):
     )
     plotter.show_axes()
     plotter.save_graphic(
-        f"{paths.output}/{model_id}/{site}/results/{name}/[{period[0]}_{period[-1]}]_mum_channels_[{min}-{max}].svg"
+        f"{paths.output}/{model_id}/{site}/results/{name}/[{period[0]}_{period[-1]}]_mum_channels_[{min_mum_pa / 1_000_000_000}-{max_mum_pa / 1_000_000_000}].svg"
     )
 
-    min = 0.27
-    max = 0.4
-    channels = data.threshold([min, max])
+    min_mum_pa = 270_000_000
+    max_mum_pa = 400_000_000
+    channels = data.threshold([min_mum_pa / 1_000_000_000, max_mum_pa / 1_000_000_000])
     cmap = "terrain"
     plotter = pv.Plotter(off_screen=True, window_size=window_size)
     plotter.add_mesh(channels, scalars="mum", cmap=cmap, clim=[0.1, 0.4])
@@ -1170,7 +1210,7 @@ for i_period, period in enumerate(periods):
     )
     plotter.show_axes()
     plotter.save_graphic(
-        f"{paths.output}/{model_id}/{site}/results/{name}/[{period[0]}_{period[-1]}]_mum_channels_[{min}-{max}].svg"
+        f"{paths.output}/{model_id}/{site}/results/{name}/[{period[0]}_{period[-1]}]_mum_channels_[{min_mum_pa / 1_000_000_000}-{max_mum_pa / 1_000_000_000}].svg"
     )
 
     slices = data.slice_along_axis(n=5, axis="y")

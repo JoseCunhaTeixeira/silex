@@ -21,8 +21,8 @@ logger = logging.getLogger(__name__)
 
 site = "Grand_Est"
 model_name = "latest"
-min_frequency = 15.0
-max_frequency = 50.0
+min_frequency_hz = 15.0
+max_frequency_hz = 50.0
 validation_sample_count = 100_000
 test_sample_count = 50_000
 epoch_count = 100
@@ -36,7 +36,7 @@ def run() -> None:
     vocabulary = build_vocabulary(generation)
 
     logger.info("Loading dataset from %s", folder)
-    dataset = load_dataset(folder, vocabulary, min_frequency, max_frequency)
+    dataset = load_dataset(folder, vocabulary, min_frequency_hz, max_frequency_hz)
     training_end = dataset.word_indices.shape[0] - validation_sample_count - test_sample_count
     training_data = dataset.part(0, training_end)
     validation_data = dataset.part(training_end, training_end + validation_sample_count)
@@ -49,16 +49,16 @@ def run() -> None:
 
     card = SilexCard(
         name=model_name,
-        min_frequency=min_frequency,
-        max_frequency=max_frequency,
-        frequency_step=generation.frequency_step,
-        min_velocity=dataset.min_velocity,
-        max_velocity=dataset.max_velocity,
+        min_frequency_hz=min_frequency_hz,
+        max_frequency_hz=max_frequency_hz,
+        frequency_step_hz=generation.frequency_step_hz,
+        min_velocity_m_per_s=dataset.min_velocity_m_per_s,
+        max_velocity_m_per_s=dataset.max_velocity_m_per_s,
         generation=generation,
     )
     network = build_network(
         Architecture(
-            frequency_count=card.frequencies.size,
+            frequency_count=card.frequencies_hz.size,
             sequence_length=len(vocabulary.forbidden_indices) + 1,
             word_count=len(vocabulary.words),
         )

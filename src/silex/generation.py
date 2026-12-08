@@ -29,21 +29,21 @@ WATER_TABLE_DEPTHS_FILE = "WTs.txt"
 GENERATION_FILE = "generation.json"
 NONE = "None"
 # A column drawn for training stands nowhere: at the origin, its surface at elevation 0.
-ORIGIN = Coordinate(x=0.0, y=0.0, z=0.0)
+ORIGIN = Coordinate(x_m=0.0, y_m=0.0, z_m=0.0)
 
 
 def _drawn_thicknesses(layer_count: int, generation: Generation, rng: random.Random) -> list[float]:
-    """`layer_count` thicknesses reaching the generation's max_depth: all but the last drawn from
-    its thicknesses (with replacement), the last what is left, all drawn again until it lies in
-    (0, max_depth]; shuffled. As silex's original drew them (misc.generate_numbers)."""
-    values = generation.thicknesses.tolist()
+    """`layer_count` thicknesses reaching the generation's `max_depth_m`: all but the last drawn
+    from its thicknesses (with replacement), the last what is left, all drawn again until it lies
+    in (0, `max_depth_m`]; shuffled. As silex's original drew them (misc.generate_numbers)."""
+    values_m = generation.thicknesses_m.tolist()
     while True:
-        thicknesses = rng.choices(values, k=layer_count - 1)
-        last = generation.max_depth - sum(thicknesses)
-        if 0 < last <= generation.max_depth:
-            thicknesses.append(last)
-            rng.shuffle(thicknesses)
-            return thicknesses
+        thicknesses_m = rng.choices(values_m, k=layer_count - 1)
+        last_m = generation.max_depth_m - sum(thicknesses_m)
+        if 0 < last_m <= generation.max_depth_m:
+            thicknesses_m.append(last_m)
+            rng.shuffle(thicknesses_m)
+            return thicknesses_m
 
 
 def draw_column(generation: Generation, rng: random.Random) -> PetroModel:
@@ -53,7 +53,7 @@ def draw_column(generation: Generation, rng: random.Random) -> PetroModel:
     layer_count = rng.choices(
         range(1, generation.max_layer_count + 1), weights=generation.layer_count_weights, k=1
     )[0]
-    thicknesses = _drawn_thicknesses(layer_count, generation, rng)
+    thicknesses_m = _drawn_thicknesses(layer_count, generation, rng)
     soils: list[SoilType] = []
     coordination_numbers: list[int] = []
     available = list(generation.soils)
@@ -66,11 +66,11 @@ def draw_column(generation: Generation, rng: random.Random) -> PetroModel:
         if above is not None:
             available.append(above)
     return PetroModel(
-        thicknesses=np.array(thicknesses),
+        thicknesses_m=np.array(thicknesses_m),
         soils=tuple(soils),
         coordination_numbers=np.array(coordination_numbers, dtype=np.float64),
         non_slipping_fractions=np.full(layer_count, generation.non_slipping_fraction),
-        water_table_depth=rng.choice(generation.water_table_depths.tolist()),
+        water_table_depth_m=rng.choice(generation.water_table_depths_m.tolist()),
         substratum=generation.substratum,
         position=ORIGIN,
     )
@@ -79,15 +79,15 @@ def draw_column(generation: Generation, rng: random.Random) -> PetroModel:
 def training_curve(column: PetroModel, generation: Generation) -> DispersionCurve | None:
     """`column`'s curve as `generation`'s are computed: sigpipe's soil_dispersion at its
     frequencies, with its rock physics and depth steps; None unless it holds every frequency."""
-    frequencies = generation.frequencies
+    frequencies_hz = generation.frequencies_hz
     curve = soil_dispersion(
         column,
-        frequencies,
-        depth_step=generation.depth_step,
-        min_depth_step=generation.min_depth_step,
+        frequencies_hz,
+        depth_step_m=generation.depth_step_m,
+        min_depth_step_m=generation.min_depth_step_m,
         constants=generation.rock_physics,
     )
-    return curve if curve is not None and curve.frequencies.size == frequencies.size else None
+    return curve if curve is not None and curve.frequencies_hz.size == frequencies_hz.size else None
 
 
 def generate_samples(
@@ -106,11 +106,11 @@ def generate_samples(
                 logger.warning(
                     "A column left out, its curve not resolved down to a depth step of %g m: "
                     "soils %s, thicknesses %s m, N %s, the water table %g m down",
-                    generation.min_depth_step,
+                    generation.min_depth_step_m,
                     [soil_name(soil) for soil in column.soils],
-                    column.thicknesses.tolist(),
+                    column.thicknesses_m.tolist(),
                     column.coordination_numbers.tolist(),
-                    column.water_table_depth,
+                    column.water_table_depth_m,
                 )
                 continue
             made += 1
@@ -118,8 +118,8 @@ def generate_samples(
             yield column, curve
 
 
-def _padded(values: list[object], length: int) -> list[object]:
-    return [*values, *[None] * (length - len(values))]
+def _padded(values: list[object], item_count: int) -> list[object]:
+    return [*values, *[None] * (item_count - len(values))]
 
 
 def save_dataset(
@@ -128,26 +128,26 @@ def save_dataset(
     """`samples` of `generation` written to `folder` (made if needed) as a dataset's files (the
     module's), a curve met before left out with its column, as silex's original did."""
     layer_count = generation.max_layer_count
-    curves: list[np.ndarray] = []
+    velocities_m_per_s: list[np.ndarray] = []
     lines: list[tuple[list[object], list[object], list[object], float]] = []
     for column, curve in samples:
         soils: list[object] = [soil_name(soil) for soil in column.soils]
-        curves.append(curve.velocities)
+        velocities_m_per_s.append(curve.velocities_m_per_s)
         lines.append(
             (
                 [*soils, *[NONE] * (layer_count - len(soils))],
-                _padded(column.thicknesses.tolist(), layer_count),
+                _padded(column.thicknesses_m.tolist(), layer_count),
                 _padded(column.coordination_numbers.tolist(), layer_count),
-                column.water_table_depth,
+                column.water_table_depth_m,
             )
         )
-    stacked = np.array(curves)
-    _, firsts = np.unique(stacked, axis=0, return_index=True)
+    stacked_velocities_m_per_s = np.array(velocities_m_per_s)
+    _, firsts = np.unique(stacked_velocities_m_per_s, axis=0, return_index=True)
     kept = np.sort(firsts)
     if kept.size < len(lines):
         logger.info("%d curves met before left out (%d kept)", len(lines) - kept.size, kept.size)
     folder.mkdir(parents=True, exist_ok=True)
-    np.savetxt(folder / CURVES_FILE, stacked[kept], fmt="%.3f")
+    np.savetxt(folder / CURVES_FILE, stacked_velocities_m_per_s[kept], fmt="%.3f")
     for part, name in enumerate((SOILS_FILE, THICKNESSES_FILE, COORDINATION_NUMBERS_FILE)):
         np.savetxt(folder / name, np.array([lines[i][part] for i in kept]), fmt="%s")
     np.savetxt(folder / WATER_TABLE_DEPTHS_FILE, np.array([lines[i][3] for i in kept]), fmt="%s")

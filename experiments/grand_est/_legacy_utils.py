@@ -13,31 +13,39 @@ from scipy.interpolate import interp1d
 
 
 def resample_legacy(
-    f: NDArray[np.floating],
-    v: NDArray[np.floating],
+    frequencies_hz: NDArray[np.floating],
+    velocities_m_per_s: NDArray[np.floating],
     axis_resamp: NDArray[np.floating] | None = None,
     type: str = "wavelength",
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """Port of misc.py's resamp: resample onto a frequency or wavelength
     axis (linear or log-spaced), extrapolating outside the observed range."""
     if axis_resamp is None:
-        axis_resamp = np.arange(min(f), max(f), 0.1)
+        axis_resamp = np.arange(min(frequencies_hz), max(frequencies_hz), 0.1)
 
     if "wavelength" in type:
-        w = v / f
-        func_v = interp1d(w, v, fill_value="extrapolate")  # pyright: ignore[reportArgumentType]
-        w_resamp = axis_resamp if type == "wavelength" else np.geomspace(min(w), max(w), len(f))
-        v_resamp = func_v(w_resamp)
-        return np.asarray(w_resamp, dtype=np.float64), np.asarray(v_resamp, dtype=np.float64)
+        wavelengths_m = velocities_m_per_s / frequencies_hz
+        func_v = interp1d(wavelengths_m, velocities_m_per_s, fill_value="extrapolate")  # pyright: ignore[reportArgumentType]
+        resampled_wavelengths_m = (
+            axis_resamp
+            if type == "wavelength"
+            else np.geomspace(min(wavelengths_m), max(wavelengths_m), len(frequencies_hz))
+        )
+        resampled_velocities_m_per_s = func_v(resampled_wavelengths_m)
+        return np.asarray(resampled_wavelengths_m, dtype=np.float64), np.asarray(
+            resampled_velocities_m_per_s, dtype=np.float64
+        )
 
-    func_v = interp1d(f, v, fill_value="extrapolate")  # pyright: ignore[reportArgumentType]
-    f_resamp = (
+    func_v = interp1d(frequencies_hz, velocities_m_per_s, fill_value="extrapolate")  # pyright: ignore[reportArgumentType]
+    resampled_frequencies_hz = (
         axis_resamp
         if type == "frequency"
         else np.geomspace(min(axis_resamp), max(axis_resamp), len(axis_resamp))
     )
-    v_resamp = func_v(f_resamp)
-    return np.asarray(f_resamp, dtype=np.float64), np.asarray(v_resamp, dtype=np.float64)
+    resampled_velocities_m_per_s = func_v(resampled_frequencies_hz)
+    return np.asarray(resampled_frequencies_hz, dtype=np.float64), np.asarray(
+        resampled_velocities_m_per_s, dtype=np.float64
+    )
 
 
 def mode_filter_count(values: NDArray[np.floating]) -> int:

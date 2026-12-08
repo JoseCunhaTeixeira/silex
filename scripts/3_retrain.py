@@ -36,10 +36,10 @@ def run() -> None:
     dataset = load_dataset(
         paths.input / "training_data" / site,
         model.vocabulary,
-        card.min_frequency,
-        card.max_frequency,
-        card.min_velocity,
-        card.max_velocity,
+        card.min_frequency_hz,
+        card.max_frequency_hz,
+        card.min_velocity_m_per_s,
+        card.max_velocity_m_per_s,
         noise=add_noise,
     )
     training_end = dataset.word_indices.shape[0] - test_sample_count

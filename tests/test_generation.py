@@ -37,11 +37,11 @@ GENERATION = Generation(
     coordination_numbers=(6, 7, 8, 9, 10),
     non_slipping_fraction=0.3,
 )
-# surf96 refines a root until its bracket is 1e-6 of it wide (sigpipe-core's TOLERANCE): the rock
-# physics an ulp from santiludo's (numpy's sums, not its C++'s) may land a root elsewhere in its
-# bracket; sigpipe's curves are float32 besides. Far finer than the millimetre per second DCs.txt
-# keeps.
-ROOT = 1e-6 + float(np.finfo(np.float32).eps)
+# surf96 refines a root until its bracket is 1e-6 of it wide (sigpipe-core's TOLERANCE), the root
+# inside it: the rock physics an ulp from santiludo's (numpy's sums, not its C++'s; the core's
+# arithmetic in SI) may land it in the next bracket, 2e-6 from santiludo's at most; sigpipe's
+# curves are float32 besides. Far finer than the millimetre per second DCs.txt keeps.
+ROOT = 2e-6 + float(np.finfo(np.float32).eps)
 MODEL = Path(__file__).parents[1] / "models" / "[202407170928]"
 
 
@@ -56,29 +56,33 @@ def test_the_samples_are_santiludos(samples: list[tuple[PetroModel, DispersionCu
         # Pinned as silex wrote them, padded to four layers.
         layers = [index for index, soil in enumerate(pinned["soils"]) if soil != NONE]
         assert [soil_name(soil) for soil in column.soils] == [pinned["soils"][i] for i in layers]
-        assert column.thicknesses.tolist() == [pinned["thicknesses"][i] for i in layers]
-        assert column.coordination_numbers.tolist() == [pinned["n_values"][i] for i in layers]
+        assert column.thicknesses_m.tolist() == [pinned["thicknesses_m"][i] for i in layers]
+        assert column.coordination_numbers.tolist() == [
+            pinned["coordination_numbers"][i] for i in layers
+        ]
         assert column.non_slipping_fractions.tolist() == [0.3] * len(layers)
-        assert column.water_table_depth == pinned["water_table_depth"]
-        np.testing.assert_array_equal(curve.frequencies, GENERATION.frequencies)
-        np.testing.assert_allclose(curve.velocities, pinned["dispersion_curve"], rtol=ROOT)
+        assert column.water_table_depth_m == pinned["water_table_depth_m"]
+        np.testing.assert_array_equal(curve.frequencies_hz, GENERATION.frequencies_hz)
+        np.testing.assert_allclose(
+            curve.velocities_m_per_s, pinned["curve_velocities_m_per_s"], rtol=ROOT
+        )
 
 
 @pytest.mark.parametrize(
     "profile",
     REFERENCE["profiles"],
     ids=[
-        f"{p['soils'][0]}, the table {p['water_table_depth']:g} m down"
+        f"{p['soils'][0]}, the table {p['water_table_depth_m']:g} m down"
         for p in REFERENCE["profiles"]
     ],
 )
 def test_each_soil_alone_is_santiludos(profile: dict[str, Any]) -> None:
     column = PetroModel(
-        thicknesses=np.array(profile["thicknesses"]),
+        thicknesses_m=np.array(profile["thicknesses_m"]),
         soils=tuple(SoilType(soil) for soil in profile["soils"]),
-        coordination_numbers=np.array(profile["n_values"], dtype=np.float64),
+        coordination_numbers=np.array(profile["coordination_numbers"], dtype=np.float64),
         non_slipping_fractions=np.full(len(profile["soils"]), GENERATION.non_slipping_fraction),
-        water_table_depth=profile["water_table_depth"],
+        water_table_depth_m=profile["water_table_depth_m"],
         substratum=GENERATION.substratum,
         position=ORIGIN,
     )
@@ -86,7 +90,9 @@ def test_each_soil_alone_is_santiludos(profile: dict[str, Any]) -> None:
     curve = training_curve(column, GENERATION)
 
     assert curve is not None
-    np.testing.assert_allclose(curve.velocities, profile["dispersion_curve"], rtol=ROOT)
+    np.testing.assert_allclose(
+        curve.velocities_m_per_s, profile["curve_velocities_m_per_s"], rtol=ROOT
+    )
 
 
 def test_the_bundled_models_generation_gives_its_vocabulary() -> None:
@@ -105,13 +111,14 @@ def test_a_dataset_is_read_back_as_a_models_inputs_and_targets(
 
     # Each curve's velocities from 15 to 50 Hz, scaled from the slowest to the fastest of them
     # (to the millimetre per second its file keeps them).
-    band = np.array([curve.velocities[10:46] for _, curve in samples])
+    band_velocities_m_per_s = np.array([curve.velocities_m_per_s[10:46] for _, curve in samples])
     assert dataset.scaled_velocities.shape == (len(samples), 36, 1)
-    assert dataset.min_velocity == pytest.approx(band.min(), abs=5e-4)
-    assert dataset.max_velocity == pytest.approx(band.max(), abs=5e-4)
+    assert dataset.min_velocity_m_per_s == pytest.approx(band_velocities_m_per_s.min(), abs=5e-4)
+    assert dataset.max_velocity_m_per_s == pytest.approx(band_velocities_m_per_s.max(), abs=5e-4)
     np.testing.assert_allclose(
         dataset.scaled_velocities[..., 0],
-        (band - dataset.min_velocity) / (dataset.max_velocity - dataset.min_velocity),
+        (band_velocities_m_per_s - dataset.min_velocity_m_per_s)
+        / (dataset.max_velocity_m_per_s - dataset.min_velocity_m_per_s),
         atol=1e-5,
     )
     # Each column's sentence: START, its water table, its layers, END, then PAD.
@@ -119,18 +126,18 @@ def test_a_dataset_is_read_back_as_a_models_inputs_and_targets(
         sentence = [vocabulary.words[index] for index in indices]
         layers = [
             word
-            for n, (soil, thickness, number) in enumerate(
-                zip(column.soils, column.thicknesses, column.coordination_numbers, strict=True),
+            for n, (soil, thickness_m, number) in enumerate(
+                zip(column.soils, column.thicknesses_m, column.coordination_numbers, strict=True),
                 start=1,
             )
             for word in (
                 f"[SOIL{n}]",
                 soil_name(soil),
                 f"[THICKNESS{n}]",
-                f"{thickness:.2f}",
+                f"{thickness_m:.2f}",
                 f"[N{n}]",
                 f"{number:.2f}",
             )
         ]
-        written = [START, WATER_TABLE, f"{column.water_table_depth:.2f}", *layers, END]
+        written = [START, WATER_TABLE, f"{column.water_table_depth_m:.2f}", *layers, END]
         assert sentence == [*written, *[PAD] * (6 * GENERATION.max_layer_count + 5 - len(written))]

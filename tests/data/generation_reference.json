@@ -10,20 +10,20 @@
     "silt",
     "sand"
    ],
-   "thicknesses": [
+   "thicknesses_m": [
     10.5,
     6.5,
     2.0,
     1.0
    ],
-   "n_values": [
+   "coordination_numbers": [
     10,
     6,
     8,
     7
    ],
-   "water_table_depth": 9.0,
-   "dispersion_curve": [
+   "water_table_depth_m": 9.0,
+   "curve_velocities_m_per_s": [
     1536.01530233,
     1095.76716007,
     905.518754985,
@@ -129,20 +129,20 @@
     "silt",
     "loam"
    ],
-   "thicknesses": [
+   "thicknesses_m": [
     14.0,
     1.0,
     2.0,
     3.0
    ],
-   "n_values": [
+   "coordination_numbers": [
     7,
     9,
     8,
     6
    ],
-   "water_table_depth": 1.0,
-   "dispersion_curve": [
+   "water_table_depth_m": 1.0,
+   "curve_velocities_m_per_s": [
     902.093932567,
     696.220744627,
     593.893943807,
@@ -248,20 +248,20 @@
     "silt",
     "None"
    ],
-   "thicknesses": [
+   "thicknesses_m": [
     1.5,
     14.0,
     4.5,
     null
    ],
-   "n_values": [
+   "coordination_numbers": [
     10,
     8,
     7,
     null
    ],
-   "water_table_depth": 5.0,
-   "dispersion_curve": [
+   "water_table_depth_m": 5.0,
+   "curve_velocities_m_per_s": [
     1318.23406554,
     932.449569094,
     783.946161063,
@@ -367,20 +367,20 @@
     "silt",
     "sand"
    ],
-   "thicknesses": [
+   "thicknesses_m": [
     4.5,
     10.5,
     1.0,
     4.0
    ],
-   "n_values": [
+   "coordination_numbers": [
     7,
     8,
     9,
     7
    ],
-   "water_table_depth": 4.0,
-   "dispersion_curve": [
+   "water_table_depth_m": 4.0,
+   "curve_velocities_m_per_s": [
     1557.16478015,
     1111.35872364,
     903.59720333,
@@ -486,20 +486,20 @@
     "sand",
     "silt"
    ],
-   "thicknesses": [
+   "thicknesses_m": [
     0.5,
     2.5,
     11.5,
     5.5
    ],
-   "n_values": [
+   "coordination_numbers": [
     10,
     7,
     9,
     10
    ],
-   "water_table_depth": 6.0,
-   "dispersion_curve": [
+   "water_table_depth_m": 6.0,
+   "curve_velocities_m_per_s": [
     1623.09815812,
     1218.66547158,
     971.059808307,
@@ -605,20 +605,20 @@
     "loam",
     "clay"
    ],
-   "thicknesses": [
+   "thicknesses_m": [
     9.0,
     4.5,
     3.5,
     3.0
    ],
-   "n_values": [
+   "coordination_numbers": [
     10,
     6,
     9,
     8
    ],
-   "water_table_depth": 3.0,
-   "dispersion_curve": [
+   "water_table_depth_m": 3.0,
+   "curve_velocities_m_per_s": [
     1253.33396455,
     943.588925625,
     805.080444534,
@@ -724,20 +724,20 @@
     "clay",
     "sand"
    ],
-   "thicknesses": [
+   "thicknesses_m": [
     7.0,
     1.0,
     0.5,
     11.5
    ],
-   "n_values": [
+   "coordination_numbers": [
     7,
     7,
     9,
     9
    ],
-   "water_table_depth": 1.0,
-   "dispersion_curve": [
+   "water_table_depth_m": 1.0,
+   "curve_velocities_m_per_s": [
     1448.27233001,
     960.78970893,
     774.437178779,
@@ -843,20 +843,20 @@
     "silt",
     "None"
    ],
-   "thicknesses": [
+   "thicknesses_m": [
     0.5,
     14.5,
     5.0,
     null
    ],
-   "n_values": [
+   "coordination_numbers": [
     7,
     10,
     7,
     null
    ],
-   "water_table_depth": 5.0,
-   "dispersion_curve": [
+   "water_table_depth_m": 5.0,
+   "curve_velocities_m_per_s": [
     1624.82431734,
     1244.86125254,
     1011.86116643,
@@ -962,20 +962,20 @@
     "loam",
     "clay"
    ],
-   "thicknesses": [
+   "thicknesses_m": [
     9.0,
     1.0,
     4.5,
     5.5
    ],
-   "n_values": [
+   "coordination_numbers": [
     10,
     9,
     9,
     10
    ],
-   "water_table_depth": 4.0,
-   "dispersion_curve": [
+   "water_table_depth_m": 4.0,
+   "curve_velocities_m_per_s": [
     1517.50352387,
     1104.64845789,
     918.375306462,
@@ -1081,20 +1081,20 @@
     "loam",
     "clay"
    ],
-   "thicknesses": [
+   "thicknesses_m": [
     5.5,
     6.0,
     3.0,
     5.5
    ],
-   "n_values": [
+   "coordination_numbers": [
     8,
     6,
     7,
     10
    ],
-   "water_table_depth": 6.0,
-   "dispersion_curve": [
+   "water_table_depth_m": 6.0,
+   "curve_velocities_m_per_s": [
     1072.96005506,
     796.790494026,
     684.173338449,
@@ -1199,14 +1199,14 @@
    "soils": [
     "clay"
    ],
-   "thicknesses": [
+   "thicknesses_m": [
     20.0
    ],
-   "n_values": [
+   "coordination_numbers": [
     8
    ],
-   "water_table_depth": 1.0,
-   "dispersion_curve": [
+   "water_table_depth_m": 1.0,
+   "curve_velocities_m_per_s": [
     912.914402785,
     713.811934958,
     609.30204668,
@@ -1309,14 +1309,14 @@
    "soils": [
     "clay"
    ],
-   "thicknesses": [
+   "thicknesses_m": [
     20.0
    ],
-   "n_values": [
+   "coordination_numbers": [
     8
    ],
-   "water_table_depth": 10.0,
-   "dispersion_curve": [
+   "water_table_depth_m": 10.0,
+   "curve_velocities_m_per_s": [
     898.547708951,
     712.634848244,
     628.895748881,
@@ -1419,14 +1419,14 @@
    "soils": [
     "loam"
    ],
-   "thicknesses": [
+   "thicknesses_m": [
     20.0
    ],
-   "n_values": [
+   "coordination_numbers": [
     8
    ],
-   "water_table_depth": 1.0,
-   "dispersion_curve": [
+   "water_table_depth_m": 1.0,
+   "curve_velocities_m_per_s": [
     1322.67362563,
     940.982778379,
     786.547686666,
@@ -1529,14 +1529,14 @@
    "soils": [
     "loam"
    ],
-   "thicknesses": [
+   "thicknesses_m": [
     20.0
    ],
-   "n_values": [
+   "coordination_numbers": [
     8
    ],
-   "water_table_depth": 10.0,
-   "dispersion_curve": [
+   "water_table_depth_m": 10.0,
+   "curve_velocities_m_per_s": [
     1407.63217085,
     959.648377722,
     801.157331334,
@@ -1639,14 +1639,14 @@
    "soils": [
     "silt"
    ],
-   "thicknesses": [
+   "thicknesses_m": [
     20.0
    ],
-   "n_values": [
+   "coordination_numbers": [
     8
    ],
-   "water_table_depth": 1.0,
-   "dispersion_curve": [
+   "water_table_depth_m": 1.0,
+   "curve_velocities_m_per_s": [
     1463.39040326,
     1029.75890682,
     849.639807618,
@@ -1749,14 +1749,14 @@
    "soils": [
     "silt"
    ],
-   "thicknesses": [
+   "thicknesses_m": [
     20.0
    ],
-   "n_values": [
+   "coordination_numbers": [
     8
    ],
-   "water_table_depth": 10.0,
-   "dispersion_curve": [
+   "water_table_depth_m": 10.0,
+   "curve_velocities_m_per_s": [
     1527.14688106,
     1061.4083298,
     871.641836462,
@@ -1859,14 +1859,14 @@
    "soils": [
     "sand"
    ],
-   "thicknesses": [
+   "thicknesses_m": [
     20.0
    ],
-   "n_values": [
+   "coordination_numbers": [
     8
    ],
-   "water_table_depth": 1.0,
-   "dispersion_curve": [
+   "water_table_depth_m": 1.0,
+   "curve_velocities_m_per_s": [
     1588.31326029,
     1165.57733893,
     942.751275051,
@@ -1969,14 +1969,14 @@
    "soils": [
     "sand"
    ],
-   "thicknesses": [
+   "thicknesses_m": [
     20.0
    ],
-   "n_values": [
+   "coordination_numbers": [
     8
    ],
-   "water_table_depth": 10.0,
-   "dispersion_curve": [
+   "water_table_depth_m": 10.0,
+   "curve_velocities_m_per_s": [
     1638.69623816,
     1229.58679751,
     965.078112211,

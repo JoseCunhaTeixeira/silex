@@ -18,15 +18,17 @@ def build_vocabulary(generation: Generation) -> Vocabulary:
     WATER_TABLE <depth> ([SOILi] <soil> [THICKNESSi] <m> [Ni] <N>)* END, a layer at least: the
     words each step may not write."""
     layers = range(1, generation.max_layer_count + 1)
-    depths = [number_word(depth) for depth in generation.water_table_depths.tolist()]
-    thicknesses = [number_word(thickness) for thickness in generation.thicknesses.tolist()]
-    numbers = [number_word(number) for number in generation.coordination_numbers]
+    depth_words = [number_word(depth_m) for depth_m in generation.water_table_depths_m.tolist()]
+    thickness_words = [
+        number_word(thickness_m) for thickness_m in generation.thicknesses_m.tolist()
+    ]
+    number_words = [number_word(number) for number in generation.coordination_numbers]
     soils = [soil.value for soil in generation.soils]
     values = sorted(
         {
-            *generation.water_table_depths.tolist(),
+            *generation.water_table_depths_m.tolist(),
             *generation.coordination_numbers,
-            *generation.thicknesses.tolist(),
+            *generation.thicknesses_m.tolist(),
         }
     )
     words = (
@@ -40,15 +42,15 @@ def build_vocabulary(generation: Generation) -> Vocabulary:
         *(number_word(value) for value in values),
         *soils,
     )
-    allowed: list[list[str]] = [[WATER_TABLE], depths]
+    allowed: list[list[str]] = [[WATER_TABLE], depth_words]
     for layer in layers:
         allowed += [
             [f"[SOIL{layer}]"] if layer == 1 else [f"[SOIL{layer}]", END],
             soils,
             [f"[THICKNESS{layer}]"],
-            thicknesses,
+            thickness_words,
             [f"[N{layer}]"],
-            numbers,
+            number_words,
         ]
     allowed.append([END])
     return Vocabulary(

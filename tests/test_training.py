@@ -34,10 +34,10 @@ def test_a_model_is_evaluated_on_a_dataset(bundled: SilexModel, dataset_folder: 
     dataset = load_dataset(
         dataset_folder,
         bundled.vocabulary,
-        card.min_frequency,
-        card.max_frequency,
-        card.min_velocity,
-        card.max_velocity,
+        card.min_frequency_hz,
+        card.max_frequency_hz,
+        card.min_velocity_m_per_s,
+        card.max_velocity_m_per_s,
     )
 
     result = evaluate(bundled, dataset)
@@ -59,14 +59,14 @@ def test_a_trained_network_is_saved_and_loaded_as_a_silex_model(
     dataset = load_dataset(
         dataset_folder,
         vocabulary,
-        card.min_frequency,
-        card.max_frequency,
-        card.min_velocity,
-        card.max_velocity,
+        card.min_frequency_hz,
+        card.max_frequency_hz,
+        card.min_velocity_m_per_s,
+        card.max_velocity_m_per_s,
     )
     network = build_network(
         Architecture(
-            frequency_count=card.frequencies.size,
+            frequency_count=card.frequencies_hz.size,
             sequence_length=len(vocabulary.forbidden_indices) + 1,
             word_count=len(vocabulary.words),
             encoder_embedding_size=8,

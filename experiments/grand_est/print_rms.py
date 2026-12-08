@@ -26,8 +26,8 @@ site = "Grand_Est"
 ### -----------------------------------------------------------------------------------------------
 
 
-RMSs = []
-NRMSs = []
+RMSs_m_per_s = []
+NRMSs_fractions = []
 
 rms_pattern = r"RMS: ([\d.]+) m/s"
 nrms_pattern = r"NRMS: ([\d.]+) %"
@@ -58,12 +58,12 @@ for period in periods:
                 rms_match = re.search(rms_pattern, string)
                 nrms_match = re.search(nrms_pattern, string)
 
-                rms = float(rms_match.group(1)) if rms_match else np.nan
-                nrms = float(nrms_match.group(1)) if nrms_match else np.nan
+                rms_m_per_s = float(rms_match.group(1)) if rms_match else np.nan
+                nrms_fraction = float(nrms_match.group(1)) / 100 if nrms_match else np.nan
 
-            RMSs.append(rms)
-            NRMSs.append(nrms)
+            RMSs_m_per_s.append(rms_m_per_s)
+            NRMSs_fractions.append(nrms_fraction)
 
 
-print(f"RMS = {np.median(RMSs)}")
-print(f"NRMS = {np.median(NRMSs)}")
+print(f"RMS = {np.median(RMSs_m_per_s)}")
+print(f"NRMS = {np.median(NRMSs_fractions) * 100}")

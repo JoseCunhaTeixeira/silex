@@ -21,14 +21,14 @@ from _legacy_utils import mode_filter_count, mode_filter_mean
 from matplotlib.colors import ListedColormap
 from scipy.ndimage import generic_filter
 from scipy.signal import savgol_filter
-from sigpipe.algorithms.inversion.dispersion.petro.silex_catalog import CARD_FILE
+from sigpipe.algorithms.inversion.dispersion.petro.catalog import CARD_FILE
 from sigpipe.objects.inversion.silex import SilexCard
 from tqdm import tqdm
 
 from silex.config import Paths
 
 plt.rcParams.update({"font.size": 12})
-CM = 1 / 2.54
+INCHES_PER_M = 1 / 0.0254
 
 
 ### PARAMS ----------------------------------------------------------------------------------------
@@ -41,7 +41,7 @@ site = "Grand_Est"
 ### FORMATS ---------------------------------------------------------------------------------------
 # How the model's training drew its columns: its card's generation.
 generation = SilexCard.load(paths.models / model_id / CARD_FILE).generation
-dz_soil = generation.thickness_step
+dz_soil_m = generation.thickness_step_m
 Ns = list(generation.coordination_numbers)
 soils = [soil.value for soil in generation.soils]
 ### -----------------------------------------------------------------------------------------------
@@ -70,64 +70,64 @@ for date in dates:
 
 for PROFILE in tqdm(profiles, total=len(profiles)):
     ### Load data ---------------------------------------------------------------------------------
-    z_zx = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/z_zx.txt")
-    zs_lengths_x = [len(zs) - np.isnan(zs).sum() for zs in z_zx.T]
+    z_zx_m = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/z_zx.txt")
+    zs_lengths_x = [len(zs_m) - np.isnan(zs_m).sum() for zs_m in z_zx_m.T]
     longest_col_index = np.argmax(zs_lengths_x)
-    zs = z_zx[:, longest_col_index]
+    zs_m = z_zx_m[:, longest_col_index]
 
-    max_z = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/max_z.txt")
+    max_z_m = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/max_z.txt")
 
-    xs = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/xs.txt")
-    x_min = np.min(xs)
-    x_max = np.max(xs)
+    xs_m = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/xs.txt")
+    x_min_m = np.min(xs_m)
+    x_max_m = np.max(xs_m)
 
-    fs = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/fs.txt")
+    fs_hz = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/fs.txt")
 
     soil_zx = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/soil_zx.txt", dtype=str)
-    thick_zx = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/thick_zx.txt")
+    thick_zx_m = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/thick_zx.txt")
     N_zx = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/N_zx.txt")
-    WT_x = -np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/WT_x.txt")
+    WT_x_m = -np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/WT_x.txt")
 
-    h_zx = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/h_zx.txt")
+    h_zx_m = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/h_zx.txt")
     Sw_zx = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/Sw_zx.txt")
     Swe_zx = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/Swe_zx.txt")
 
-    mus_zx = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/mus_zx.txt")
-    Ks_zx = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/Ks_zx.txt")
-    rhos_zx = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/rhos_zx.txt")
+    mus_zx_pa = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/mus_zx.txt")
+    Ks_zx_pa = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/Ks_zx.txt")
+    rhos_zx_kg_per_m3 = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/rhos_zx.txt")
     nus_zx = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/nus_zx.txt")
 
-    Kf_zx = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/Kf_zx.txt")
-    rhof_zx = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/rhof_zx.txt")
-    rhob_zx = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/rhob_zx.txt")
+    Kf_zx_pa = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/Kf_zx.txt")
+    rhof_zx_kg_per_m3 = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/rhof_zx.txt")
+    rhob_zx_kg_per_m3 = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/rhob_zx.txt")
 
-    Km_zx = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/Km_zx.txt")
-    mum_zx = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/mum_zx.txt")
+    Km_zx_pa = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/Km_zx.txt")
+    mum_zx_pa = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/mum_zx.txt")
 
-    Vs_zx = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/Vs_zx.txt")
-    Vp_zx = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/Vp_zx.txt")
-    Vr_fx = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/Vr_fx.txt")
+    Vs_zx_m_per_s = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/Vs_zx.txt")
+    Vp_zx_m_per_s = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/Vp_zx.txt")
+    Vr_fx_m_per_s = np.loadtxt(f"{paths.output}/{model_id}/{PROFILE}/Vr_fx.txt")
 
-    zs = zs[0 : np.where(zs == max_z)[0][0] + 1]
-    h_zx = h_zx[: len(zs), :]
-    Sw_zx = Sw_zx[: len(zs), :]
-    Swe_zx = Swe_zx[: len(zs), :]
-    mus_zx = mus_zx[: len(zs), :]
-    Ks_zx = Ks_zx[: len(zs), :]
-    rhos_zx = rhos_zx[: len(zs), :]
-    nus_zx = nus_zx[: len(zs), :]
-    Kf_zx = Kf_zx[: len(zs), :]
-    rhof_zx = rhof_zx[: len(zs), :]
-    rhob_zx = rhob_zx[: len(zs), :]
-    Km_zx = Km_zx[: len(zs), :]
-    mum_zx = mum_zx[: len(zs), :]
-    Vs_zx = Vs_zx[: len(zs), :]
-    Vp_zx = Vp_zx[: len(zs), :]
+    zs_m = zs_m[0 : np.where(zs_m == max_z_m)[0][0] + 1]
+    h_zx_m = h_zx_m[: len(zs_m), :]
+    Sw_zx = Sw_zx[: len(zs_m), :]
+    Swe_zx = Swe_zx[: len(zs_m), :]
+    mus_zx_pa = mus_zx_pa[: len(zs_m), :]
+    Ks_zx_pa = Ks_zx_pa[: len(zs_m), :]
+    rhos_zx_kg_per_m3 = rhos_zx_kg_per_m3[: len(zs_m), :]
+    nus_zx = nus_zx[: len(zs_m), :]
+    Kf_zx_pa = Kf_zx_pa[: len(zs_m), :]
+    rhof_zx_kg_per_m3 = rhof_zx_kg_per_m3[: len(zs_m), :]
+    rhob_zx_kg_per_m3 = rhob_zx_kg_per_m3[: len(zs_m), :]
+    Km_zx_pa = Km_zx_pa[: len(zs_m), :]
+    mum_zx_pa = mum_zx_pa[: len(zs_m), :]
+    Vs_zx_m_per_s = Vs_zx_m_per_s[: len(zs_m), :]
+    Vp_zx_m_per_s = Vp_zx_m_per_s[: len(zs_m), :]
     ### -------------------------------------------------------------------------------------------
 
     ### Smooth water table profile -----------------------------------------------------------------
-    wl = len(WT_x) / 4 + 1 if (len(WT_x) / 4) % 2 == 0 else len(WT_x) / 4
-    smoothed_WT_x = savgol_filter(WT_x, window_length=wl, polyorder=2, mode="nearest")
+    wl = len(WT_x_m) / 4 + 1 if (len(WT_x_m) / 4) % 2 == 0 else len(WT_x_m) / 4
+    smoothed_WT_x_m = savgol_filter(WT_x_m, window_length=wl, polyorder=2, mode="nearest")
     ### -------------------------------------------------------------------------------------------
 
     ### SOILS -------------------------------------------------------------------------------------
@@ -137,24 +137,24 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     int_to_soil = {val: key for key, val in soil_to_int.items()}
 
     soil_int_zx = []
-    for i, (soil_z, thick_z) in enumerate(zip(soil_zx.T, thick_zx.T, strict=True)):
+    for i, (soil_z, thick_z_m) in enumerate(zip(soil_zx.T, thick_zx_m.T, strict=True)):
         log = []
-        for soil, thick in zip(soil_z, thick_z, strict=True):
+        for soil, thick_m in zip(soil_z, thick_z_m, strict=True):
             if soil != "None":
-                log.extend([soil_to_int[soil]] * int(thick / dz_soil))
+                log.extend([soil_to_int[soil]] * int(thick_m / dz_soil_m))
         soil_int_zx.append(log)
     soil_int_zx = pd.DataFrame(soil_int_zx).to_numpy().T
-    soil_int_zx = soil_int_zx[: int(abs(max_z) / dz_soil), :]
+    soil_int_zx = soil_int_zx[: int(abs(max_z_m) / dz_soil_m), :]
 
-    zs_soil = np.linspace(0, max_z, len(soil_int_zx))
+    zs_soil_m = np.linspace(0, max_z_m, len(soil_int_zx))
 
     cmap = ListedColormap(["mediumblue", "dodgerblue", "limegreen", "yellow"])
 
-    fig, ax = plt.subplots(figsize=(19 * CM, 2.5 * CM), dpi=300)
+    fig, ax = plt.subplots(figsize=(0.19 * INCHES_PER_M, 0.025 * INCHES_PER_M), dpi=300)
     im = ax.pcolormesh(
-        xs, zs_soil, soil_int_zx, cmap=cmap, vmin=1, vmax=len(int_to_soil) - 1, alpha=0.5
+        xs_m, zs_soil_m, soil_int_zx, cmap=cmap, vmin=1, vmax=len(int_to_soil) - 1, alpha=0.5
     )
-    ax.plot(xs, smoothed_WT_x, color="k", linewidth=1, linestyle="--")
+    ax.plot(xs_m, smoothed_WT_x_m, color="k", linewidth=1, linestyle="--")
     ax.tick_params(
         which="both",
         labelbottom=False,
@@ -169,7 +169,7 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
-    ax.set_ylim([max_z, 0])
+    ax.set_ylim([max_z_m, 0])
     colorbar = fig.colorbar(im, ax=ax, label="Soil type", aspect=10)
     colorbar.set_ticks(list(soil_to_int.values())[1:])
     colorbar.set_ticklabels(list(soil_to_int.keys())[1:])
@@ -190,11 +190,17 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     soil_int_zx = np.where(soil_missing, np.nan, soil_int_zx)
     smoothed_soil_int_zx = np.where(soil_missing, np.nan, smoothed_soil_int_zx)
 
-    fig, ax = plt.subplots(figsize=(19 * CM, 2.5 * CM), dpi=300)
+    fig, ax = plt.subplots(figsize=(0.19 * INCHES_PER_M, 0.025 * INCHES_PER_M), dpi=300)
     im = ax.pcolormesh(
-        xs, zs_soil, smoothed_soil_int_zx, cmap=cmap, vmin=1, vmax=len(int_to_soil) - 1, alpha=0.5
+        xs_m,
+        zs_soil_m,
+        smoothed_soil_int_zx,
+        cmap=cmap,
+        vmin=1,
+        vmax=len(int_to_soil) - 1,
+        alpha=0.5,
     )
-    ax.plot(xs, smoothed_WT_x, color="k", linewidth=1, linestyle="--")
+    ax.plot(xs_m, smoothed_WT_x_m, color="k", linewidth=1, linestyle="--")
     ax.tick_params(
         which="both",
         labelbottom=False,
@@ -209,7 +215,7 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
-    ax.set_ylim([max_z, 0])
+    ax.set_ylim([max_z_m, 0])
     colorbar = fig.colorbar(im, ax=ax, label="Soil type", aspect=10)
     colorbar.set_ticks(list(soil_to_int.values())[1:])
     colorbar.set_ticklabels(list(soil_to_int.keys())[1:])
@@ -220,30 +226,30 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ### N -----------------------------------------------------------------------------------------
     if len(Ns) == 5:
         cmap = ListedColormap(["tab:blue", "tab:cyan", "tab:green", "tab:orange", "tab:red"])
-        figsize = (19 * CM, 2.5 * CM)
+        figsize = (0.19 * INCHES_PER_M, 0.025 * INCHES_PER_M)
         cb_aspect = 10
         cb_loc = "right"
         cb_fontsize = 12
     else:
         cmap = "hot_r"
-        figsize = (19 * CM, 3.5 * CM)
+        figsize = (0.19 * INCHES_PER_M, 0.035 * INCHES_PER_M)
         cb_aspect = 51
         cb_loc = "bottom"
         cb_fontsize = 4
 
     N_int_zx = []
-    for i, (N_z, thick_z) in enumerate(zip(N_zx.T, thick_zx.T, strict=True)):
+    for i, (N_z, thick_z_m) in enumerate(zip(N_zx.T, thick_zx_m.T, strict=True)):
         log = []
-        for N, thick in zip(N_z, thick_z, strict=True):
+        for N, thick_m in zip(N_z, thick_z_m, strict=True):
             if ~np.isnan(N):
-                log.extend([int(N)] * int(thick / dz_soil))
+                log.extend([int(N)] * int(thick_m / dz_soil_m))
         N_int_zx.append(log)
     N_int_zx = pd.DataFrame(N_int_zx).to_numpy().T
-    N_int_zx = N_int_zx[: int(abs(max_z) / dz_soil), :]
+    N_int_zx = N_int_zx[: int(abs(max_z_m) / dz_soil_m), :]
 
     fig, ax = plt.subplots(figsize=figsize, dpi=300)
-    im = ax.pcolormesh(xs, zs_soil, N_int_zx, cmap=cmap, vmin=min(Ns), vmax=max(Ns))
-    ax.plot(xs, smoothed_WT_x, color="k", linewidth=1, linestyle="--")
+    im = ax.pcolormesh(xs_m, zs_soil_m, N_int_zx, cmap=cmap, vmin=min(Ns), vmax=max(Ns))
+    ax.plot(xs_m, smoothed_WT_x_m, color="k", linewidth=1, linestyle="--")
     ax.tick_params(
         which="both",
         labelbottom=False,
@@ -258,7 +264,7 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
-    ax.set_ylim([max_z, 0])
+    ax.set_ylim([max_z_m, 0])
     cb = fig.colorbar(im, ax=ax, label="N", aspect=cb_aspect, location=cb_loc)
     cb.set_ticks(Ns)
     cb.set_ticklabels(Ns, fontsize=cb_fontsize)
@@ -274,8 +280,8 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     smoothed_N_int_zx = np.where(N_missing, np.nan, smoothed_N_int_zx)
 
     fig, ax = plt.subplots(figsize=figsize, dpi=300)
-    im = ax.pcolormesh(xs, zs_soil, smoothed_N_int_zx, cmap=cmap, vmin=min(Ns), vmax=max(Ns))
-    ax.plot(xs, smoothed_WT_x, color="k", linewidth=1, linestyle="--")
+    im = ax.pcolormesh(xs_m, zs_soil_m, smoothed_N_int_zx, cmap=cmap, vmin=min(Ns), vmax=max(Ns))
+    ax.plot(xs_m, smoothed_WT_x_m, color="k", linewidth=1, linestyle="--")
     ax.tick_params(
         which="both",
         labelbottom=False,
@@ -290,7 +296,7 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
-    ax.set_ylim([max_z, 0])
+    ax.set_ylim([max_z_m, 0])
     cb = fig.colorbar(im, ax=ax, label="N", aspect=cb_aspect, location=cb_loc)
     cb.set_ticks(Ns)
     cb.set_ticklabels(Ns, fontsize=cb_fontsize)
@@ -299,12 +305,12 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ### -------------------------------------------------------------------------------------------
 
     ### h -----------------------------------------------------------------------------------------
-    fig, ax = plt.subplots(figsize=(19 * CM, 2.5 * CM), dpi=300)
-    im = ax.pcolormesh(xs, zs, h_zx, cmap="terrain")
+    fig, ax = plt.subplots(figsize=(0.19 * INCHES_PER_M, 0.025 * INCHES_PER_M), dpi=300)
+    im = ax.pcolormesh(xs_m, zs_m, h_zx_m, cmap="terrain")
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
-    ax.set_ylim([max_z, 0])
+    ax.set_ylim([max_z_m, 0])
     ax.tick_params(
         which="both",
         labelbottom=False,
@@ -323,12 +329,12 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ### -------------------------------------------------------------------------------------------
 
     ### Sw ----------------------------------------------------------------------------------------
-    fig, ax = plt.subplots(figsize=(19 * CM, 2.5 * CM), dpi=300)
-    im = ax.pcolormesh(xs, zs, Sw_zx, cmap="terrain")
+    fig, ax = plt.subplots(figsize=(0.19 * INCHES_PER_M, 0.025 * INCHES_PER_M), dpi=300)
+    im = ax.pcolormesh(xs_m, zs_m, Sw_zx, cmap="terrain")
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
-    ax.set_ylim([max_z, 0])
+    ax.set_ylim([max_z_m, 0])
     ax.tick_params(
         which="both",
         labelbottom=False,
@@ -347,12 +353,12 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ### -------------------------------------------------------------------------------------------
 
     ### Swe ---------------------------------------------------------------------------------------
-    fig, ax = plt.subplots(figsize=(19 * CM, 2.5 * CM), dpi=300)
-    im = ax.pcolormesh(xs, zs, Swe_zx, cmap="terrain")
+    fig, ax = plt.subplots(figsize=(0.19 * INCHES_PER_M, 0.025 * INCHES_PER_M), dpi=300)
+    im = ax.pcolormesh(xs_m, zs_m, Swe_zx, cmap="terrain")
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
-    ax.set_ylim([max_z, 0])
+    ax.set_ylim([max_z_m, 0])
     ax.tick_params(
         which="both",
         labelbottom=False,
@@ -371,12 +377,12 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ### -------------------------------------------------------------------------------------------
 
     ### Kf ----------------------------------------------------------------------------------------
-    fig, ax = plt.subplots(figsize=(19 * CM, 2.5 * CM), dpi=300)
-    im = ax.pcolormesh(xs, zs, Kf_zx, cmap="terrain")
+    fig, ax = plt.subplots(figsize=(0.19 * INCHES_PER_M, 0.025 * INCHES_PER_M), dpi=300)
+    im = ax.pcolormesh(xs_m, zs_m, Kf_zx_pa, cmap="terrain")
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
-    ax.set_ylim([max_z, 0])
+    ax.set_ylim([max_z_m, 0])
     ax.tick_params(
         which="both",
         labelbottom=False,
@@ -395,12 +401,12 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ### -------------------------------------------------------------------------------------------
 
     ### rhof --------------------------------------------------------------------------------------
-    fig, ax = plt.subplots(figsize=(19 * CM, 2.5 * CM), dpi=300)
-    im = ax.pcolormesh(xs, zs, rhof_zx, cmap="terrain")
+    fig, ax = plt.subplots(figsize=(0.19 * INCHES_PER_M, 0.025 * INCHES_PER_M), dpi=300)
+    im = ax.pcolormesh(xs_m, zs_m, rhof_zx_kg_per_m3, cmap="terrain")
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
-    ax.set_ylim([max_z, 0])
+    ax.set_ylim([max_z_m, 0])
     ax.tick_params(
         which="both",
         labelbottom=False,
@@ -419,12 +425,12 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ### -------------------------------------------------------------------------------------------
 
     ### rhob --------------------------------------------------------------------------------------
-    fig, ax = plt.subplots(figsize=(19 * CM, 2.5 * CM), dpi=300)
-    im = ax.pcolormesh(xs, zs, rhob_zx, cmap="terrain")
+    fig, ax = plt.subplots(figsize=(0.19 * INCHES_PER_M, 0.025 * INCHES_PER_M), dpi=300)
+    im = ax.pcolormesh(xs_m, zs_m, rhob_zx_kg_per_m3, cmap="terrain")
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
-    ax.set_ylim([max_z, 0])
+    ax.set_ylim([max_z_m, 0])
     ax.tick_params(
         which="both",
         labelbottom=False,
@@ -443,12 +449,12 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ### -------------------------------------------------------------------------------------------
 
     ### Km ----------------------------------------------------------------------------------------
-    fig, ax = plt.subplots(figsize=(19 * CM, 2.5 * CM), dpi=300)
-    im = ax.pcolormesh(xs, zs, Km_zx / 1_000_000_000, cmap="terrain")
+    fig, ax = plt.subplots(figsize=(0.19 * INCHES_PER_M, 0.025 * INCHES_PER_M), dpi=300)
+    im = ax.pcolormesh(xs_m, zs_m, Km_zx_pa / 1_000_000_000, cmap="terrain")
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
-    ax.set_ylim([max_z, 0])
+    ax.set_ylim([max_z_m, 0])
     ax.tick_params(
         which="both",
         labelbottom=False,
@@ -465,10 +471,10 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ax.minorticks_on()
     fig.savefig(f"{paths.output}/{model_id}/{PROFILE}/Km_zx.png", bbox_inches="tight")
 
-    smoothed_Km_zx = generic_filter(Km_zx, mode_filter_mean, size=(3, 3))
+    smoothed_Km_zx_pa = generic_filter(Km_zx_pa, mode_filter_mean, size=(3, 3))
 
-    fig, ax = plt.subplots(figsize=(19 * CM, 2.5 * CM), dpi=300)
-    im = ax.pcolormesh(xs, zs, smoothed_Km_zx / 1_000_000_000, cmap="terrain")
+    fig, ax = plt.subplots(figsize=(0.19 * INCHES_PER_M, 0.025 * INCHES_PER_M), dpi=300)
+    im = ax.pcolormesh(xs_m, zs_m, smoothed_Km_zx_pa / 1_000_000_000, cmap="terrain")
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
@@ -483,7 +489,7 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
         left=True,
         right=True,
     )
-    ax.set_ylim([max_z, 0])
+    ax.set_ylim([max_z_m, 0])
     cb = fig.colorbar(im, ax=ax, label="${K_m}$ [GPa]", aspect=10)
     cb.minorticks_on()
     ax.minorticks_on()
@@ -491,12 +497,12 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ### -------------------------------------------------------------------------------------------
 
     ### mum ---------------------------------------------------------------------------------------
-    fig, ax = plt.subplots(figsize=(19 * CM, 2.5 * CM), dpi=300)
-    im = ax.pcolormesh(xs, zs, mum_zx / 1_000_000_000, cmap="terrain")
+    fig, ax = plt.subplots(figsize=(0.19 * INCHES_PER_M, 0.025 * INCHES_PER_M), dpi=300)
+    im = ax.pcolormesh(xs_m, zs_m, mum_zx_pa / 1_000_000_000, cmap="terrain")
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
-    ax.set_ylim([max_z, 0])
+    ax.set_ylim([max_z_m, 0])
     ax.tick_params(
         which="both",
         labelbottom=False,
@@ -513,10 +519,10 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ax.minorticks_on()
     fig.savefig(f"{paths.output}/{model_id}/{PROFILE}/mum_zx.png", bbox_inches="tight")
 
-    smoothed_mum_zx = generic_filter(mum_zx, mode_filter_mean, size=(3, 3))
+    smoothed_mum_zx_pa = generic_filter(mum_zx_pa, mode_filter_mean, size=(3, 3))
 
-    fig, ax = plt.subplots(figsize=(19 * CM, 2.5 * CM), dpi=300)
-    im = ax.pcolormesh(xs, zs, smoothed_mum_zx / 1_000_000_000, cmap="terrain")
+    fig, ax = plt.subplots(figsize=(0.19 * INCHES_PER_M, 0.025 * INCHES_PER_M), dpi=300)
+    im = ax.pcolormesh(xs_m, zs_m, smoothed_mum_zx_pa / 1_000_000_000, cmap="terrain")
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
@@ -531,7 +537,7 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
         left=True,
         right=True,
     )
-    ax.set_ylim([max_z, 0])
+    ax.set_ylim([max_z_m, 0])
     cb = fig.colorbar(im, ax=ax, label="${mu_m}$ [GPa]", aspect=10)
     cb.minorticks_on()
     ax.minorticks_on()
@@ -539,8 +545,8 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ### -------------------------------------------------------------------------------------------
 
     ### Vs ----------------------------------------------------------------------------------------
-    fig, ax = plt.subplots(figsize=(19 * CM, 2.5 * CM), dpi=300)
-    im = ax.pcolormesh(xs, zs, Vs_zx, cmap="terrain", vmin=200, vmax=600)
+    fig, ax = plt.subplots(figsize=(0.19 * INCHES_PER_M, 0.025 * INCHES_PER_M), dpi=300)
+    im = ax.pcolormesh(xs_m, zs_m, Vs_zx_m_per_s, cmap="terrain", vmin=200, vmax=600)
     ax.tick_params(
         which="both",
         labelbottom=False,
@@ -555,16 +561,16 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
-    ax.set_ylim([max_z, 0])
+    ax.set_ylim([max_z_m, 0])
     cb = fig.colorbar(im, ax=ax, label="${V_S}$ [m/s]", aspect=10)
     cb.minorticks_on()
     ax.minorticks_on()
     fig.savefig(f"{paths.output}/{model_id}/{PROFILE}/Vs.png", bbox_inches="tight")
 
-    smoothed_Vs_zx = generic_filter(Vs_zx, mode_filter_mean, size=(3, 3))
+    smoothed_Vs_zx_m_per_s = generic_filter(Vs_zx_m_per_s, mode_filter_mean, size=(3, 3))
 
-    fig, ax = plt.subplots(figsize=(19 * CM, 2.5 * CM), dpi=300)
-    im = ax.pcolormesh(xs, zs, smoothed_Vs_zx, cmap="terrain", vmin=200, vmax=600)
+    fig, ax = plt.subplots(figsize=(0.19 * INCHES_PER_M, 0.025 * INCHES_PER_M), dpi=300)
+    im = ax.pcolormesh(xs_m, zs_m, smoothed_Vs_zx_m_per_s, cmap="terrain", vmin=200, vmax=600)
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
@@ -579,7 +585,7 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
         left=True,
         right=True,
     )
-    ax.set_ylim([max_z, 0])
+    ax.set_ylim([max_z_m, 0])
     cb = fig.colorbar(im, ax=ax, label="${V_S}$ [m/s]", aspect=10)
     cb.minorticks_on()
     ax.minorticks_on()
@@ -587,12 +593,12 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
     ### -------------------------------------------------------------------------------------------
 
     ### Vp ----------------------------------------------------------------------------------------
-    fig, ax = plt.subplots(figsize=(19 * CM, 2.5 * CM), dpi=300)
-    im = ax.pcolormesh(xs, zs, Vp_zx, cmap="terrain")
+    fig, ax = plt.subplots(figsize=(0.19 * INCHES_PER_M, 0.025 * INCHES_PER_M), dpi=300)
+    im = ax.pcolormesh(xs_m, zs_m, Vp_zx_m_per_s, cmap="terrain")
     ax.set_xlabel("Position [m]")
     ax.xaxis.set_label_position("top")
     ax.set_ylabel("Depth [m]")
-    ax.set_ylim([max_z, 0])
+    ax.set_ylim([max_z_m, 0])
     ax.tick_params(
         which="both",
         labelbottom=False,
@@ -612,13 +618,13 @@ for PROFILE in tqdm(profiles, total=len(profiles)):
 
     ### DISP --------------------------------------------------------------------------------------
     cmap = plt.get_cmap("nipy_spectral")
-    colors = [cmap(i / (Vr_fx.shape[1] - 1)) for i in range(Vr_fx.shape[1])]
+    colors = [cmap(i / (Vr_fx_m_per_s.shape[1] - 1)) for i in range(Vr_fx_m_per_s.shape[1])]
 
-    fig, ax = plt.subplots(figsize=(19 * CM, 6 * CM), dpi=300)
-    for i, Vr_f in enumerate(Vr_fx.T):
-        ax.plot(fs, Vr_f, color=colors[i])
+    fig, ax = plt.subplots(figsize=(0.19 * INCHES_PER_M, 0.06 * INCHES_PER_M), dpi=300)
+    for i, Vr_f_m_per_s in enumerate(Vr_fx_m_per_s.T):
+        ax.plot(fs_hz, Vr_f_m_per_s, color=colors[i])
     ax.set_ylim([100, 500])
-    ax.set_xlim([fs[0], fs[-1]])
+    ax.set_xlim([fs_hz[0], fs_hz[-1]])
     ax.set_xlabel("Frequency [Hz]")
     ax.set_ylabel("${V_R}$ [m/s]")
     ax.minorticks_on()
