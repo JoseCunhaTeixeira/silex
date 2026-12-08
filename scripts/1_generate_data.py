@@ -6,8 +6,10 @@ Run from the repo root: python scripts/1_generate_data.py
 """
 
 import logging
+from pathlib import Path
 
-from sigpipe.objects.inversion.silex import Generation
+from sigpipe.algorithms.inversion.dispersion.petro.catalog import CARD_FILE
+from sigpipe.objects.inversion.silex import SilexCard
 
 from silex.config import Paths
 from silex.generation import generate_samples, save_dataset
@@ -16,14 +18,13 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(
 
 site = "Grand_Est"
 
-# The site's ground, silex's defaults besides its grains: each layer's coordination number from 6
-# to 10, 30 % of its grains' contacts not slipping (Grand_Est's). A new site sets its own. The
-# bundled model's training (models/[202407170928]) kept 1_316_446 columns, their curves unique, of
-# its card's generation (SilexCard.load(...).generation): draw well above that for a set of its
-# size.
-generation = Generation(
-    model_count=1_500_000, coordination_numbers=(6, 7, 8, 9, 10), non_slipping_fraction=0.3
-)
+# The site's whole ground, as the bundled model's training drew it: its card's generation
+# (models/[202407170928]), 1_500_000 columns, of which the training kept 1_316_446, their curves
+# unique; each layer's coordination number from 6 to 10, 30 % of its grains' contacts not
+# slipping. A new site gives its own.
+generation = SilexCard.load(
+    Path(__file__).parents[1] / "models" / "[202407170928]" / CARD_FILE
+).generation
 
 seed = 0
 

@@ -13,6 +13,7 @@ import pytest
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import CARD_FILE, VOCABULARY_FILE
 from sigpipe.objects.dispersion.dispersion import DispersionCurve
 from sigpipe.objects.grounds.petro_model import PetroModel, SoilType, soil_name
+from sigpipe.objects.grounds.velocity_model import VelocityModel
 from sigpipe.objects.inversion.silex import (
     END,
     PAD,
@@ -30,12 +31,31 @@ from silex.vocab import build_vocabulary
 REFERENCE: dict[str, Any] = json.loads(
     (Path(__file__).parent / "data" / "generation_reference.json").read_text(encoding="utf-8")
 )
-# silex's grains, santiludo's samples drawn with them: each layer's coordination number from 6 to
-# 10, 30 % of its grains' contacts not slipping.
+# santiludo's samples, drawn on its own ground (silex's draws before a site gave its whole ground)
+# with silex's grains: up to 4 layers of clay, loam, silt or sand, 0.5 m to 20 m thick in steps
+# of 0.5 m, the water table 1 m to 10 m down in steps of 1 m, over 5 m at a Vs of 1_000 m/s on a
+# half-space at 2_000 m/s; each layer's coordination number from 6 to 10, 30 % of its grains'
+# contacts not slipping.
 GENERATION = Generation(
     model_count=REFERENCE["n_models"],
+    soils=(SoilType.CLAY, SoilType.LOAM, SoilType.SILT, SoilType.SAND),
+    max_layer_count=4,
+    layer_count_weights=(0.01, 0.05, 0.25, 0.69),
+    min_thickness_m=0.5,
+    thickness_step_m=0.5,
+    max_depth_m=20.0,
+    min_water_table_depth_m=1.0,
+    max_water_table_depth_m=10.0,
+    water_table_depth_step_m=1.0,
     coordination_numbers=(6, 7, 8, 9, 10),
     non_slipping_fraction=0.3,
+    substratum=VelocityModel(
+        thicknesses_m=np.array([5.0, 0.0]),
+        shear_velocities_m_per_s=np.array([1_000.0, 2_000.0]),
+        compressional_velocities_m_per_s=np.array([2_000.0, 4_000.0]),
+        densities_kg_per_m3=np.array([2_000.0, 2_500.0]),
+        position=ORIGIN,
+    ),
 )
 # surf96 refines a root until its bracket is 1e-6 of it wide (sigpipe-core's TOLERANCE), the root
 # inside it: the rock physics an ulp from santiludo's (numpy's sums, not its C++'s; the core's
