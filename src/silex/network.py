@@ -1,9 +1,7 @@
 """A Silex network: a Conv1D feature encoder feeding a Transformer
 encoder-decoder that autoregressively emits the tokenized soil-profile
-sequence. A typed port of transformer.py's Transformer.build_model, with
-training, evaluation and plotting split out into their own modules (training.py,
-evaluation.py), decoding and saving into sigpipe's SilexModel, instead of one
-stateful class.
+sequence, compiled to be trained (training.py); sigpipe's SilexModel decodes
+with it and saves it.
 
 See silex/__init__.py for the KERAS_BACKEND fallback + tensorflow stub this
 package sets up before any of that -- needed for `import keras_nlp` (used
@@ -14,9 +12,8 @@ Python versions TensorFlow doesn't ship wheels for.
 import keras
 from keras import layers
 
-# Verified working at runtime (build_network() below actually runs) --
-# pyright just can't follow whatever lazy-submodule mechanism keras-hub's
-# keras_nlp compat shim uses for `.layers`.
+# keras_nlp's `.layers` is made by keras-hub's compat shim at import, which
+# pyright cannot follow (build_network() below runs in the tests).
 from keras_nlp.layers import (  # pyright: ignore[reportMissingImports]
     SinePositionEncoding,
     TokenAndPositionEmbedding,

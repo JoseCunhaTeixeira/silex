@@ -1,6 +1,5 @@
 """The words a Silex model writes and the grammar it writes them in, from how its training
-columns are drawn: a port of misc.py's make_vocab and make_forbidden_tokens, checked against the
-bundled model's vocabulary (tests)."""
+columns are drawn (its Generation)."""
 
 from sigpipe.objects.inversion.silex import END, PAD, START, WATER_TABLE, Generation, Vocabulary
 

@@ -1,17 +1,23 @@
-"""Train a Silex model from scratch on generated training data, and save it as sigpipe's
-SilexModel loads one (its network, card and vocabulary).
+"""Train a Silex model from scratch on the site's training data (its training samples, validated
+on its validation samples), and save it as sigpipe's SilexModel loads one (its network, card and
+vocabulary).
 
 Run from the repo root: python scripts/2_train.py
 """
 
 import logging
 
+from silex.device import choose_device
+
+# Keras reads its device once, at its first import (sigpipe's Silex module, below): chosen first.
+device = choose_device()
+
 from sigpipe.algorithms.inversion.dispersion.petro.silex import SilexModel
 from sigpipe.objects.inversion.silex import Generation, SilexCard
 
-from silex.config import Paths
+from silex.config import SITE, Paths
 from silex.data import load_dataset
-from silex.generation import GENERATION_FILE
+from silex.generation import GENERATION_FILE, SPLIT_FILE, Split
 from silex.network import Architecture, build_network
 from silex.training import plot_history, train
 from silex.vocab import build_vocabulary
@@ -19,32 +25,29 @@ from silex.vocab import build_vocabulary
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 logger = logging.getLogger(__name__)
 
-site = "Grand_Est"
 model_name = "latest"
 min_frequency_hz = 15.0
 max_frequency_hz = 50.0
-validation_sample_count = 100_000
-test_sample_count = 50_000
 epoch_count = 100
 batch_size = 64
 
 
 def run() -> None:
+    logger.info("Keras runs on %s (KERAS_TORCH_DEVICE chooses)", device)
     paths = Paths.from_env()
-    folder = paths.input / "training_data" / site
+    folder = paths.training_data(SITE)
     generation = Generation.load(folder / GENERATION_FILE)
     vocabulary = build_vocabulary(generation)
 
     logger.info("Loading dataset from %s", folder)
     dataset = load_dataset(folder, vocabulary, min_frequency_hz, max_frequency_hz)
-    training_end = dataset.word_indices.shape[0] - validation_sample_count - test_sample_count
-    training_data = dataset.part(0, training_end)
-    validation_data = dataset.part(training_end, training_end + validation_sample_count)
+    split = Split.load(folder / SPLIT_FILE)
+    training_data, validation_data, _ = dataset.parts(split)
     logger.info(
         "Split: %d train, %d validation, %d test (held out, unused here)",
-        training_end,
-        validation_sample_count,
-        test_sample_count,
+        training_data.word_indices.shape[0],
+        split.validation_sample_count,
+        split.test_sample_count,
     )
 
     card = SilexCard(

@@ -1,8 +1,6 @@
 """Training loop: teacher-forced fit on (curve, tokenized-sequence) pairs,
-with optional validation + early stopping. A typed port of
-transformer.py's Transformer.train/plot_training_history, minus the
-pickle-everything save (sigpipe's SilexModel saves a model) and print+ANSI
-logging."""
+with optional validation + early stopping; and the training's history
+plotted. A model trained is saved as sigpipe's SilexModel."""
 
 import logging
 

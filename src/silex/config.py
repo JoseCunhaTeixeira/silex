@@ -1,9 +1,5 @@
-"""Filesystem locations used across the silex pipeline.
-
-Replaces folders.py's hardcoded absolute paths (placeholders like
-"/.../Silex/..." that were never meant to resolve on any machine but the
-original author's) with env-driven defaults relative to the repo root.
-"""
+"""Filesystem locations used across the silex pipeline, each read from an environment variable,
+by default a folder beside the repo's root; and the site the scripts work on."""
 
 import os
 from pathlib import Path
@@ -12,6 +8,10 @@ from typing import Self
 from sigpipe.objects.model import Model
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
+
+SITE = "Grand_Est"
+"""The site the scripts make training data for, train on and evaluate on. A new site gives its
+own name here, and its ground in scripts/1_generate_data.py."""
 
 
 class Paths(Model):
@@ -38,3 +38,7 @@ class Paths(Model):
             models=Path(os.environ.get("SILEX_MODELS_DIR", _REPO_ROOT / "models")),
             output=Path(os.environ.get("SILEX_OUTPUT_DIR", _REPO_ROOT / "output")),
         )
+
+    def training_data(self, site: str) -> Path:
+        """The folder of `site`'s training data: a dataset (silex.generation's files)."""
+        return self.input / "training_data" / site

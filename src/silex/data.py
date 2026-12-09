@@ -1,6 +1,6 @@
 """A dataset as a model learns from it: each sample's curve scaled as the network's input, and
-its column's sentence as the words' indices it learns to write (generation.py's files). A port
-of misc.py's load_X and load_y."""
+its column's sentence as the words' indices it learns to write (generation.py's files); its
+samples shared out to train, validate and test on as its split says."""
 
 from itertools import takewhile
 from pathlib import Path
@@ -19,6 +19,7 @@ from silex.generation import (
     SOILS_FILE,
     THICKNESSES_FILE,
     WATER_TABLE_DEPTHS_FILE,
+    Split,
 )
 from silex.vocab import number_word
 
@@ -49,6 +50,25 @@ class Dataset(Model):
         return self.replace(
             scaled_velocities=self.scaled_velocities[start:stop],
             word_indices=self.word_indices[start:stop],
+        )
+
+    def parts(self, split: Split) -> tuple[Self, Self, Self]:
+        """Its samples to train on, to validate on and to test on, in their order, as `split`
+        shares them out. ValueError when it holds no more samples than `split` holds out."""
+        sample_count = self.word_indices.shape[0]
+        held_out_count = split.validation_sample_count + split.test_sample_count
+        if sample_count <= held_out_count:
+            raise ValueError(
+                f"a dataset of {sample_count} samples, {held_out_count} held out "
+                f"({split.validation_sample_count} to validate on, {split.test_sample_count} to "
+                "test on): none left to train on"
+            )
+        training_end = sample_count - held_out_count
+        validation_end = training_end + split.validation_sample_count
+        return (
+            self.part(0, training_end),
+            self.part(training_end, validation_end),
+            self.part(validation_end, sample_count),
         )
 
 

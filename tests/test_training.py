@@ -9,7 +9,7 @@ from sigpipe.algorithms.inversion.dispersion.petro.silex import SilexModel
 
 from silex.data import load_dataset
 from silex.evaluation import evaluate
-from silex.generation import generate_samples, save_dataset
+from silex.generation import Split, generate_samples, save_dataset
 from silex.network import Architecture, build_network
 from silex.training import train
 
@@ -25,7 +25,8 @@ def bundled() -> SilexModel:
 def dataset_folder(bundled: SilexModel, tmp_path_factory: pytest.TempPathFactory) -> Path:
     generation = bundled.card.generation.replace(model_count=4)
     folder = tmp_path_factory.mktemp("dataset")
-    save_dataset(generate_samples(generation, seed=0), generation, folder)
+    split = Split(validation_sample_count=1, test_sample_count=1)
+    save_dataset(generate_samples(generation, seed=0), generation, split, folder)
     return folder
 
 

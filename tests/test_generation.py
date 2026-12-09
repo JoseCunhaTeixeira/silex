@@ -1,8 +1,8 @@
 """The training data's generation on sigpipe's rock physics and dispersion forward: its samples
-and curves as santiludo 0.2.0 gave them (data/generation_reference.json, pinned from silex
-7c39c4a before santiludo went: ten samples of generate_samples(seed=0) and each soil alone, dry
-and wet); the bundled model's vocabulary rebuilt from the generation its card holds; a dataset
-written and read back as a model's inputs and targets."""
+and curves as the reference holds them (data/generation_reference.json: ten samples of
+generate_samples(seed=0) and each soil alone, dry and wet, computed by santiludo 0.2.0 and pinned
+at silex 7c39c4a); the bundled model's vocabulary rebuilt from the generation its card holds; a
+dataset written and read back as a model's inputs and targets, and split as saved beside it."""
 
 import json
 from pathlib import Path
@@ -25,17 +25,24 @@ from sigpipe.objects.inversion.silex import (
 )
 
 from silex.data import load_dataset
-from silex.generation import NONE, ORIGIN, generate_samples, save_dataset, training_curve
+from silex.generation import (
+    NONE,
+    ORIGIN,
+    SPLIT_FILE,
+    Split,
+    generate_samples,
+    save_dataset,
+    training_curve,
+)
 from silex.vocab import build_vocabulary
 
 REFERENCE: dict[str, Any] = json.loads(
     (Path(__file__).parent / "data" / "generation_reference.json").read_text(encoding="utf-8")
 )
-# santiludo's samples, drawn on its own ground (silex's draws before a site gave its whole ground)
-# with silex's grains: up to 4 layers of clay, loam, silt or sand, 0.5 m to 20 m thick in steps
-# of 0.5 m, the water table 1 m to 10 m down in steps of 1 m, over 5 m at a Vs of 1_000 m/s on a
-# half-space at 2_000 m/s; each layer's coordination number from 6 to 10, 30 % of its grains'
-# contacts not slipping.
+# The reference's ground: up to 4 layers of clay, loam, silt or sand, 0.5 m to 20 m thick in
+# steps of 0.5 m, the water table 1 m to 10 m down in steps of 1 m, over 5 m at a Vs of 1_000 m/s
+# on a half-space at 2_000 m/s; each layer's coordination number from 6 to 10, 30 % of its
+# grains' contacts not slipping.
 GENERATION = Generation(
     model_count=REFERENCE["n_models"],
     soils=(SoilType.CLAY, SoilType.LOAM, SoilType.SILT, SoilType.SAND),
@@ -58,11 +65,12 @@ GENERATION = Generation(
     ),
 )
 # surf96 refines a root until its bracket is 1e-6 of it wide (sigpipe-core's TOLERANCE), the root
-# inside it: the rock physics an ulp from santiludo's (numpy's sums, not its C++'s; the core's
-# arithmetic in SI) may land it in the next bracket, 2e-6 from santiludo's at most; sigpipe's
-# curves are float32 besides. Far finer than the millimetre per second DCs.txt keeps.
+# inside it: the rock physics an ulp from the reference's (numpy's sums, not its C++'s; the
+# core's arithmetic in SI) may land it in the next bracket, 2e-6 from the reference's at most;
+# sigpipe's curves are float32 besides. Far finer than the millimetre per second DCs.txt keeps.
 ROOT = 2e-6 + float(np.finfo(np.float32).eps)
 MODEL = Path(__file__).parents[1] / "models" / "[202407170928]"
+SPLIT = Split(validation_sample_count=3, test_sample_count=2)
 
 
 @pytest.fixture(scope="module")
@@ -70,7 +78,7 @@ def samples() -> list[tuple[PetroModel, DispersionCurve]]:
     return list(generate_samples(GENERATION, seed=REFERENCE["seed"]))
 
 
-def test_the_samples_are_santiludos(samples: list[tuple[PetroModel, DispersionCurve]]) -> None:
+def test_the_samples_are_the_references(samples: list[tuple[PetroModel, DispersionCurve]]) -> None:
     assert len(samples) == len(REFERENCE["samples"])
     for (column, curve), pinned in zip(samples, REFERENCE["samples"], strict=True):
         # Pinned as silex wrote them, padded to four layers.
@@ -96,7 +104,7 @@ def test_the_samples_are_santiludos(samples: list[tuple[PetroModel, DispersionCu
         for p in REFERENCE["profiles"]
     ],
 )
-def test_each_soil_alone_is_santiludos(profile: dict[str, Any]) -> None:
+def test_each_soil_alone_is_the_references(profile: dict[str, Any]) -> None:
     column = PetroModel(
         thicknesses_m=np.array(profile["thicknesses_m"]),
         soils=tuple(SoilType(soil) for soil in profile["soils"]),
@@ -125,7 +133,7 @@ def test_a_dataset_is_read_back_as_a_models_inputs_and_targets(
     samples: list[tuple[PetroModel, DispersionCurve]], tmp_path: Path
 ) -> None:
     vocabulary = build_vocabulary(GENERATION)
-    save_dataset([*samples, samples[0]], GENERATION, tmp_path)  # its first sample met twice
+    save_dataset([*samples, samples[0]], GENERATION, SPLIT, tmp_path)  # its first sample met twice
 
     dataset = load_dataset(tmp_path, vocabulary, 15.0, 50.0)
 
@@ -161,3 +169,32 @@ def test_a_dataset_is_read_back_as_a_models_inputs_and_targets(
         ]
         written = [START, WATER_TABLE, f"{column.water_table_depth_m:.2f}", *layers, END]
         assert sentence == [*written, *[PAD] * (6 * GENERATION.max_layer_count + 5 - len(written))]
+
+
+def test_a_dataset_is_split_as_saved_beside_it(
+    samples: list[tuple[PetroModel, DispersionCurve]], tmp_path: Path
+) -> None:
+    save_dataset(samples, GENERATION, SPLIT, tmp_path)
+    dataset = load_dataset(tmp_path, build_vocabulary(GENERATION), 15.0, 50.0)
+
+    parts = dataset.parts(Split.load(tmp_path / SPLIT_FILE))
+
+    # Its first samples to train on, the next 3 to validate on, the last 2 to test on.
+    assert [part.word_indices.shape[0] for part in parts] == [5, 3, 2]
+    np.testing.assert_array_equal(
+        np.concatenate([part.word_indices for part in parts]), dataset.word_indices
+    )
+    np.testing.assert_array_equal(
+        np.concatenate([part.scaled_velocities for part in parts]), dataset.scaled_velocities
+    )
+
+
+@pytest.mark.parametrize("test_sample_count", [7, 8], ids=["all held out", "more than all"])
+def test_a_dataset_no_larger_than_what_is_held_out_is_refused(
+    samples: list[tuple[PetroModel, DispersionCurve]], tmp_path: Path, test_sample_count: int
+) -> None:
+    save_dataset(samples, GENERATION, SPLIT, tmp_path)
+    dataset = load_dataset(tmp_path, build_vocabulary(GENERATION), 15.0, 50.0)
+
+    with pytest.raises(ValueError, match="10 samples"):
+        dataset.parts(Split(validation_sample_count=3, test_sample_count=test_sample_count))

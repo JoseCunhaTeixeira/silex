@@ -37,17 +37,16 @@ If you use this software, please cite the paper above (full metadata in
 ## Repository layout
 
 ```
-src/silex/          Core package: config, generation, vocab, data, network,
-                     training, evaluation
+src/silex/          Core package: config, device, generation, vocab, data,
+                     network, training, evaluation
 scripts/             Thin, directly-runnable entrypoints (data generation,
                      training, retraining, evaluation)
 experiments/grand_est/  Site-specific QC and paper-figure scripts for the
-                     Grand_Est field site -- light cleanup only, not held
-                     to the same bar as src/silex/
+                     Grand_Est field site, the paper's scripts as they ran
 models/              Trained models, a folder each (tracked in git)
-tests/               The generation's curves against santiludo's (pinned
-                     before sigpipe took its rock physics over), the bundled
-                     model's vocabulary, a dataset trained on and evaluated
+tests/               The generation's samples and curves against a pinned
+                     reference, the bundled model's vocabulary, a dataset
+                     split, trained on and evaluated, the device chosen
 input/, output/      Training data and run outputs (gitignored)
 ```
 
@@ -94,6 +93,15 @@ each defaulting to a folder next to the repo root:
 | `SILEX_MODELS_DIR` | `./models` | Trained models |
 | `SILEX_OUTPUT_DIR` | `./output` | Inversion/evaluation outputs |
 
+The site the scripts work on, `silex.config.SITE`, names its training data's folder,
+`input/training_data/<site>/`.
+
+Training, retraining and evaluation run on the GPU when torch finds one (CUDA), else on
+the CPU; each script logs its device as it starts. Keras's `KERAS_TORCH_DEVICE` chooses
+another (`cpu`, `cuda`, `cuda:1`, `mps`), e.g.
+`KERAS_TORCH_DEVICE=cpu uv run python scripts/2_train.py`. torch finds a GPU only in a
+CUDA build of torch: `uv run python -c "import torch; print(torch.cuda.is_available())"`.
+
 ## Usage
 
 Run everything from the repo root.
@@ -109,9 +117,13 @@ A model is one site's: its training columns are drawn for that site's ground (th
 thicknesses, water tables and substratum of `1_generate_data.py`'s `Generation`), and it
 holds there only. Every new site needs its own training data and model.
 
-Each script is a thin entrypoint: open it and edit the module-level config (site,
-frequency band, sample counts, epochs, model names) before running -- there's no
-CLI argument parsing by design, to keep run configuration visible and typed.
+The data's last samples are never trained on: `1_generate_data.py`'s `Split` (100_000 to
+validate on, then 50_000 to test on) is saved beside them (`split.json`), and training,
+retraining and evaluation read it.
+
+Each script is a thin entrypoint: open it and edit the module-level config (frequency
+band, epochs, model names) before running -- there's no CLI argument parsing by design,
+to keep run configuration visible and typed.
 
 For inference on real field dispersion curves, see
 [sigpipe](https://github.com/JoseCunhaTeixeira/sigpipe)'s `SilexModel` (`predict`), which
@@ -130,7 +142,7 @@ The dev tools come with `uv sync`:
 ```bash
 uv run ruff check && uv run ruff format --check   # lint and format
 uv run pyright                                    # strict type checking (src/, tests/, scripts/)
-uv run pytest                                     # the generation's, the vocabulary's, a training's
+uv run pytest                                     # the generation's, the vocabulary's, a training's, the device's
 uv run pre-commit install                         # ruff, pyright and hygiene checks on every commit
 ```
 

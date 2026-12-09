@@ -1,6 +1,6 @@
 """A Silex model's scores on a test set: each word's precision, recall and F1 score and their
 means, each sample's accuracy and the confusion matrix, the model decoding as it decodes a field
-curve (sigpipe's SilexModel.decode). A port of transformer.py's Transformer.evaluate."""
+curve (sigpipe's SilexModel.decode)."""
 
 import math
 
