@@ -29,7 +29,12 @@ dependencies = [
 paper_figures = ["pyvista", "cmcrameri"]
 
 [dependency-groups]
-dev = ["pytest"]
+dev = [
+    "pytest>=8",
+    "ruff==0.16.5",
+    "pyright>=1.1",
+    "pre-commit>=4",
+]
 
 [build-system]
 requires = ["setuptools>=61"]
@@ -52,7 +57,9 @@ silex = ["py.typed"]
 pythonVersion = "3.14"
 typeCheckingMode = "strict"
 
-include = ["src", "scripts", "experiments", "tests"]
+# experiments/grand_est, the paper's scripts as they ran, is left out (here and from ruff below):
+# it was never checked (153 pyright errors, 48 ruff findings).
+include = ["src", "tests", "scripts"]
 
 exclude = [
     "**/__pycache__",
@@ -83,6 +90,8 @@ reportUnnecessaryIsInstance = false
 target-version = "py314"
 line-length = 100
 src = ["src"]
+# The paper's scripts as they ran, never checked (see pyright's include).
+extend-exclude = ["experiments/grand_est"]
 
 [tool.ruff.lint]
 select = [

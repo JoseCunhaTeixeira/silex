@@ -60,20 +60,24 @@ invert with.
 
 ## Setup
 
-Requires Python 3.14 and [uv](https://docs.astral.sh/uv/).
+Requires Python 3.14, [uv](https://docs.astral.sh/uv/) and Git.
 
 ```bash
+git clone https://github.com/JoseCunhaTeixeira/silex.git
+cd silex
 uv sync
 ```
 
-This installs the package with [sigpipe](https://github.com/JoseCunhaTeixeira/sigpipe)
+This installs the package with its dev tools (pytest, ruff, pyright, pre-commit),
+[sigpipe](https://github.com/JoseCunhaTeixeira/sigpipe) from GitHub
 (a model's objects, its rock physics, Solazzi et al., 2021: van Genuchten's saturation,
 Hertz-Mindlin's frame, Biot-Gassmann's velocities, and its dispersion forward, the
 fundamental Rayleigh mode by sigpipe-core's surf96, from prebuilt wheels), `keras`,
 `keras-nlp`, `torch`, `numpy`, `scipy`, `pandas`, `tqdm` and `matplotlib`: enough to
 generate data, train, retrain and evaluate.
 
-One optional extra covers the paper's figures:
+One optional extra covers the paper's figures. `uv sync` installs exactly the extras it
+is given, so this one replaces the command above:
 
 ```bash
 uv sync --extra paper_figures   # experiments/grand_est/plot_paper_figures.py
@@ -95,10 +99,10 @@ each defaulting to a folder next to the repo root:
 Run everything from the repo root.
 
 ```bash
-python scripts/1_generate_data.py   # synthetic training data -> input/training_data/<site>/
-python scripts/2_train.py           # train from scratch -> models/<model>/
-python scripts/3_retrain.py         # continue training an existing model
-python scripts/4_evaluate.py        # accuracy/precision/recall/F1 + confusion matrix
+uv run python scripts/1_generate_data.py   # synthetic training data -> input/training_data/<site>/
+uv run python scripts/2_train.py           # train from scratch -> models/<model>/
+uv run python scripts/3_retrain.py         # continue training an existing model
+uv run python scripts/4_evaluate.py        # accuracy/precision/recall/F1 + confusion matrix
 ```
 
 A model is one site's: its training columns are drawn for that site's ground (the soils,
@@ -117,19 +121,20 @@ loads the models this repo trains.
 
 `experiments/grand_est/` holds the QC and paper-figure scripts specific to the
 Grand_Est field site (hardcoded piezometer files, profile names, date ranges, panel
-layouts). Run them the same way, e.g. `python experiments/grand_est/invert_qc.py`.
+layouts). Run them the same way, e.g. `uv run python experiments/grand_est/invert_qc.py`.
 
 ## Development
 
-Type checking and linting run via `npx`/`uvx` rather than as project dependencies
-(matching this project's other repos):
+The dev tools come with `uv sync`:
 
 ```bash
-npx --yes pyright         # strict type checking (src/, scripts/, experiments/, tests/)
-uvx ruff check .
-uvx ruff format .
-uv run pytest             # the generation's, the vocabulary's, a training's
+uv run ruff check && uv run ruff format --check   # lint and format
+uv run pyright                                    # strict type checking (src/, tests/, scripts/)
+uv run pytest                                     # the generation's, the vocabulary's, a training's
+uv run pre-commit install                         # ruff, pyright and hygiene checks on every commit
 ```
+
+`experiments/grand_est/`, the paper's scripts as they ran, is left out of ruff and pyright.
 
 ## License
 
