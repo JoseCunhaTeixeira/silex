@@ -75,15 +75,16 @@ This installs the package with its dev tools (pytest, ruff, pyright, pre-commit)
 [sigpipe](https://github.com/JoseCunhaTeixeira/sigpipe) from GitHub
 (a model's objects, its rock physics, Solazzi et al., 2021: van Genuchten's saturation,
 Hertz-Mindlin's frame, Biot-Gassmann's velocities, and its dispersion forward, the
-fundamental Rayleigh mode by sigpipe-core's surf96, from prebuilt wheels), `keras`,
-`keras-nlp`, `torch`, `numpy`, `scipy`, `pandas`, `tqdm` and `matplotlib`: enough to
-generate data, train, retrain and evaluate.
+fundamental Rayleigh mode by sigpipe-core's surf96, from prebuilt wheels; with its `silex`
+extra, the network's `keras`, `keras-nlp` and `torch`), `numpy`, `pydantic`, `tqdm` and
+`matplotlib`: enough to generate data, train, retrain and evaluate.
 
-One optional extra covers the paper's figures. `uv sync` installs exactly the extras it
+One optional extra covers the paper's scripts as they ran (`experiments/grand_est`: `pandas`,
+`scipy`, and the figures' `pyvista` and `cmcrameri`). `uv sync` installs exactly the extras it
 is given, so this one replaces the command above:
 
 ```bash
-uv sync --extra paper_figures   # experiments/grand_est/plot_paper_figures.py
+uv sync --extra experiments   # experiments/grand_est
 ```
 
 ## Configuration
@@ -123,7 +124,13 @@ holds there only. Every new site needs its own training data and model.
 
 The data's last samples are never trained on: `1_generate_data.py`'s `Split` (100_000 to
 validate on, then 50_000 to test on) is saved beside them (`split.json`), and training,
-retraining and evaluation read it.
+retraining and evaluation read it. Data made before 2026-12-10 hold their files under short
+names: rename `DCs.txt`, `GMs.txt`, `THKs.txt`, `Ns.txt` and `WTs.txt` to
+`velocities_m_per_s.txt`, `soils.txt`, `thicknesses_m.txt`, `coordination_numbers.txt` and
+`water_table_depths_m.txt`.
+
+A model's training is saved beside it (`training.json`: each epoch's loss and accuracy, and
+the noise a retraining gave the curves, its seed with it) with its figure.
 
 Each script is a thin entrypoint: open it and edit the module-level config (frequency
 band, epochs, model names) before running -- there's no CLI argument parsing by design,

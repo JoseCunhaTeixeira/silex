@@ -24,11 +24,11 @@ logger = logging.getLogger(__name__)
 # its column's soils, thicknesses (m) and coordination numbers (its layers padded with NONE to
 # its generation's most) and its water table's depth (m), a line each; its generation and its
 # split.
-CURVES_FILE = "DCs.txt"
-SOILS_FILE = "GMs.txt"
-THICKNESSES_FILE = "THKs.txt"
-COORDINATION_NUMBERS_FILE = "Ns.txt"
-WATER_TABLE_DEPTHS_FILE = "WTs.txt"
+CURVES_FILE = "velocities_m_per_s.txt"
+SOILS_FILE = "soils.txt"
+THICKNESSES_FILE = "thicknesses_m.txt"
+COORDINATION_NUMBERS_FILE = "coordination_numbers.txt"
+WATER_TABLE_DEPTHS_FILE = "water_table_depths_m.txt"
 GENERATION_FILE = "generation.json"
 SPLIT_FILE = "split.json"
 NONE = "None"
@@ -134,7 +134,8 @@ def generate_samples(
 
 
 def _padded(values: list[object], item_count: int) -> list[object]:
-    return [*values, *[None] * (item_count - len(values))]
+    """`values` padded with NONE to `item_count`: a column's layers to its generation's most."""
+    return [*values, *[NONE] * (item_count - len(values))]
 
 
 def save_dataset(
@@ -149,11 +150,10 @@ def save_dataset(
     velocities_m_per_s: list[np.ndarray] = []
     lines: list[tuple[list[object], list[object], list[object], float]] = []
     for column, curve in samples:
-        soils: list[object] = [soil_name(soil) for soil in column.soils]
         velocities_m_per_s.append(curve.velocities_m_per_s)
         lines.append(
             (
-                [*soils, *[NONE] * (layer_count - len(soils))],
+                _padded([soil_name(soil) for soil in column.soils], layer_count),
                 _padded(column.thicknesses_m.tolist(), layer_count),
                 _padded(column.coordination_numbers.tolist(), layer_count),
                 column.water_table_depth_m,

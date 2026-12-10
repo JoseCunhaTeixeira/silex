@@ -8,11 +8,11 @@ import pytest
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import MODEL_FILES
 from sigpipe.algorithms.inversion.dispersion.petro.silex import SilexModel
 
-from silex.data import load_dataset
-from silex.evaluation import evaluate
+from silex.data import Noise, load_dataset
+from silex.evaluation import evaluate, plot_accuracies, plot_confusion_matrix
 from silex.generation import Split, generate_samples, save_dataset
 from silex.network import Architecture, build_network
-from silex.training import train
+from silex.training import TrainingResult, train
 
 MODEL = Path(__file__).parents[1] / "models" / "[202407170928]"
 
@@ -44,13 +44,17 @@ def test_a_model_is_evaluated_on_a_dataset(paper_model: SilexModel, dataset_fold
     )
     assert 0 <= result.accuracy <= 1
     assert set(result.precisions_by_word) == set(paper_model.vocabulary.words)
+    # Its figures: each sample's accuracy, and the confusion matrix with its colour bar.
+    assert len(plot_accuracies(result).axes) == 1
+    assert len(plot_confusion_matrix(result, paper_model.vocabulary).axes) == 2
 
 
 def test_a_trained_network_is_saved_and_loaded_as_a_silex_model(
     paper_model: SilexModel, dataset_folder: Path, tmp_path: Path
 ) -> None:
     card, vocabulary = paper_model.card.replace(name="trained"), paper_model.vocabulary
-    dataset = load_dataset(dataset_folder, card, vocabulary)
+    noise = Noise(standard_deviation=0.01, seed=0)
+    dataset = load_dataset(dataset_folder, card, vocabulary, noise)
     network = build_network(
         Architecture(
             frequency_count=card.frequencies_hz.size,
@@ -69,7 +73,10 @@ def test_a_trained_network_is_saved_and_loaded_as_a_silex_model(
     SilexModel(network=network, card=card, vocabulary=vocabulary).save(tmp_path / card.name)
     loaded = SilexModel.load(tmp_path / card.name)
 
-    assert result.epoch_count == 1 and len(result.history["loss"]) == 1
+    # Its history and its curves' noise saved beside the model, as the scripts save them.
+    result.save(tmp_path / "training.json")
+    assert TrainingResult.load(tmp_path / "training.json") == result
+    assert result.epoch_count == 1 and len(result.history["loss"]) == 1 and result.noise == noise
     assert sorted(path.name for path in (tmp_path / card.name).iterdir()) == sorted(MODEL_FILES)
     assert loaded.card.model_dump_json() == card.model_dump_json()
     inputs = dataset.scaled_velocities[0, :, 0]

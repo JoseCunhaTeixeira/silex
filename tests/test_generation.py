@@ -25,7 +25,7 @@ from sigpipe.objects.inversion.silex import (
     sentence_column,
 )
 
-from silex.data import Dataset, load_dataset, training_card
+from silex.data import Dataset, Noise, load_dataset, training_card
 from silex.generation import (
     NONE,
     ORIGIN,
@@ -68,9 +68,9 @@ GENERATION = Generation(
 # surf96 refines a root until its bracket is 1e-6 of it wide (sigpipe-core's TOLERANCE), the root
 # inside it: the rock physics an ulp from the reference's (numpy's sums, not its C++'s; the
 # core's arithmetic in SI) may land it in the next bracket, 2e-6 from the reference's at most;
-# sigpipe's curves are float32 besides. Far finer than the millimetre per second DCs.txt keeps.
+# sigpipe's curves are float32 besides. Far finer than the millimetre per second the curves' file keeps.
 ROOT = 2e-6 + float(np.finfo(np.float32).eps)
-# DCs.txt keeps each velocity to the millimetre per second: read back within half of it.
+# The curves' file keeps each velocity to the millimetre per second: read back within half of it.
 FILE_MARGIN_M_PER_S = 5e-4
 # A thickness's or a depth's word holds it to the centimetre (two decimals): the column a
 # sentence says is the one drawn within half of it.
@@ -217,6 +217,25 @@ def test_a_bands_edges_are_the_datasets_frequencies_within_a_hundredth_of_their_
     )
     with pytest.raises(ValueError, match=r"no 15\.5 Hz"):
         training_card(tmp_path, "trained", 15.5, 50.5)
+
+
+def test_a_datasets_noise_is_drawn_again_from_its_seed_and_kept_with_it(
+    samples: list[tuple[PetroModel, DispersionCurve]], tmp_path: Path
+) -> None:
+    save_dataset(samples, GENERATION, SPLIT, tmp_path)
+    card = training_card(tmp_path, "trained", 15.0, 50.0)
+    vocabulary = generation_vocabulary(GENERATION)
+    noise = Noise(standard_deviation=0.01, seed=3)
+
+    clean = load_dataset(tmp_path, card, vocabulary)
+    noisy = load_dataset(tmp_path, card, vocabulary, noise)
+    again = load_dataset(tmp_path, card, vocabulary, noise)
+
+    assert (clean.noise, noisy.noise, noisy.parts(SPLIT)[0].noise) == (None, noise, noise)
+    np.testing.assert_array_equal(noisy.scaled_velocities, again.scaled_velocities)
+    # 360 draws (10 curves, 36 frequencies): their spread within a third of the one asked.
+    added = noisy.scaled_velocities - clean.scaled_velocities
+    assert float(np.std(added)) == pytest.approx(noise.standard_deviation, rel=0.3)
 
 
 def test_a_dataset_is_split_as_saved_beside_it(

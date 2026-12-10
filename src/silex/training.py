@@ -1,6 +1,7 @@
 """Training loop: teacher-forced fit on (curve, tokenized-sequence) pairs,
 with optional validation + early stopping; and the training's history
-plotted. A model trained is saved as sigpipe's SilexModel."""
+plotted. A model trained is saved as sigpipe's SilexModel, its training
+(TrainingResult) beside it."""
 
 import logging
 
@@ -10,17 +11,27 @@ from keras.callbacks import EarlyStopping
 from matplotlib.figure import Figure
 from sigpipe.objects.model import Model
 
-from silex.data import Dataset
+from silex.data import Dataset, Noise
 
 logger = logging.getLogger(__name__)
 
 
+# A model's training, in its folder beside the model (TrainingResult).
+TRAINING_FILE = "training.json"
+
+
 class TrainingResult(Model):
     """How a training went: each metric's value an epoch (loss, accuracy, and val_loss and
-    val_accuracy when validated: keras's history), over its `epoch_count` epochs."""
+    val_accuracy when validated: keras's history), and the noise its curves were given, if any
+    (the training repeated with it)."""
 
     history: dict[str, list[float]]
-    epoch_count: int
+    noise: Noise | None
+
+    @property
+    def epoch_count(self) -> int:
+        """How many epochs it ran."""
+        return len(self.history["loss"])
 
 
 def train(
@@ -71,10 +82,9 @@ def train(
         verbose=1,  # pyright: ignore[reportArgumentType]  # keras has always accepted int 0/1/2 here; the stub is just narrower than the runtime API
     )
 
-    epoch_count = len(history.history["loss"])
-    logger.info("Training finished after %d epochs", epoch_count)
-
-    return TrainingResult(history=history.history, epoch_count=epoch_count)
+    result = TrainingResult(history=history.history, noise=training_data.noise)
+    logger.info("Training finished after %d epochs", result.epoch_count)
+    return result
 
 
 def plot_history(result: TrainingResult) -> Figure:

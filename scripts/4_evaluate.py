@@ -11,13 +11,11 @@ from silex.device import choose_device
 # Keras reads its device once, at its first import (sigpipe's Silex module, below): chosen first.
 device = choose_device()
 
-import matplotlib.pyplot as plt
-import numpy as np
 from sigpipe.algorithms.inversion.dispersion.petro.silex import SilexModel
 
 from silex.config import SITE, Paths
 from silex.data import load_dataset
-from silex.evaluation import evaluate
+from silex.evaluation import evaluate, plot_accuracies, plot_confusion_matrix
 from silex.generation import SPLIT_FILE, Split
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
@@ -48,28 +46,14 @@ def run() -> None:
         result.f1_score,
     )
 
-    out_dir = paths.output / model_name
-    out_dir.mkdir(parents=True, exist_ok=True)
-    result.save(out_dir / "evaluation.json")
-
-    fig, ax = plt.subplots(dpi=200, figsize=(10, 6))
-    ax.scatter(range(len(result.accuracies)), result.accuracies, s=4)
-    ax.set_xlabel("Sample")
-    ax.set_ylabel("Accuracy")
-    ax.set_ylim(0, 1)
-    fig.savefig(out_dir / "accuracies.png", bbox_inches="tight")
-
-    vocab_words = list(model.vocabulary.words)
-    fig, ax = plt.subplots(dpi=200, figsize=(12, 10))
-    im = ax.imshow(np.log1p(result.confusion_matrix), cmap="Reds")
-    ax.set_xticks(range(len(vocab_words)), vocab_words, rotation=90, fontsize=6)
-    ax.set_yticks(range(len(vocab_words)), vocab_words, fontsize=6)
-    ax.set_xlabel("Decoded")
-    ax.set_ylabel("Target")
-    fig.colorbar(im, ax=ax, label="log1p(count)")
-    fig.savefig(out_dir / "confusion_matrix.png", bbox_inches="tight")
-
-    logger.info("Saved evaluation results to %s", out_dir)
+    folder = paths.output / model_name
+    folder.mkdir(parents=True, exist_ok=True)
+    result.save(folder / "evaluation.json")
+    plot_accuracies(result).savefig(folder / "accuracies.png", bbox_inches="tight")
+    plot_confusion_matrix(result, model.vocabulary).savefig(
+        folder / "confusion_matrix.png", bbox_inches="tight"
+    )
+    logger.info("Saved evaluation results to %s", folder)
 
 
 if __name__ == "__main__":

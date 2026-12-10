@@ -9,21 +9,19 @@ authors = [
 dependencies = [
     # Its objects (a model's card, generation and vocabulary), a model saved and loaded whole
     # (SilexModel), the rock physics and the dispersion forward its training data are made with.
+    # Its silex extra brings the network's stack (keras, keras-nlp, torch), its versions sigpipe's.
     "sigpipe[silex] @ git+https://github.com/JoseCunhaTeixeira/sigpipe",
-    "keras",
-    "keras-nlp",
-    "torch",
     "numpy",
-    "scipy",
-    "pandas",
+    "pydantic>=2.13.5",
     "tqdm",
     "matplotlib",
 ]
 
 [project.optional-dependencies]
-# Only experiments/grand_est/plot_paper_figures.py needs these: its 3D cubes and slices (pyvista)
-# and its scientific colour map (cmcrameri).
-paper_figures = ["pyvista", "cmcrameri"]
+# experiments/grand_est, the paper's scripts as they ran: their tables (pandas), fits and
+# interpolations (scipy), the paper figures' 3D cubes and slices (pyvista) and scientific colour
+# map (cmcrameri).
+experiments = ["pandas", "scipy", "pyvista", "cmcrameri"]
 
 [dependency-groups]
 dev = [
@@ -34,7 +32,7 @@ dev = [
 ]
 
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]  # a licence as an SPDX expression (PEP 639)
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.package-dir]

@@ -19,7 +19,7 @@ from silex.config import SITE, Paths
 from silex.data import load_dataset, training_card
 from silex.generation import SPLIT_FILE, Split
 from silex.network import Architecture, build_network
-from silex.training import plot_history, train
+from silex.training import TRAINING_FILE, plot_history, train
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 logger = logging.getLogger(__name__)
@@ -63,6 +63,7 @@ def run() -> None:
 
     folder = paths.models / model_name
     SilexModel(network=network, card=card, vocabulary=vocabulary).save(folder)
+    result.save(folder / TRAINING_FILE)
     plot_history(result).savefig(folder / "training_history.png", bbox_inches="tight")
     logger.info("Saved the model to %s", folder)
 

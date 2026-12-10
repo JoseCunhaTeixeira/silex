@@ -56,3 +56,21 @@ def test_a_script_runs_keras_on_the_gpu_torch_finds(script: str) -> None:
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.split()[-1] == "cuda"
+
+
+def test_importing_silex_keeps_an_installed_tensorflow(tmp_path: Path) -> None:
+    # sigpipe's keras set-up (prepare_keras), the one copy: a TensorFlow installed is never stood
+    # in for, keras's backend torch unless a person names another.
+    (tmp_path / "tensorflow").mkdir()
+    (tmp_path / "tensorflow" / "__init__.py").write_text("INSTALLED = True\n")
+    code = "import os, silex, tensorflow\nprint(os.environ['KERAS_BACKEND'])\n"
+    code += "print(getattr(tensorflow, 'INSTALLED', None))\n"
+    environment = {name: value for name, value in os.environ.items() if name != "KERAS_BACKEND"}
+    environment["PYTHONPATH"] = os.pathsep.join([str(tmp_path), str(REPO / "src")])
+
+    result = subprocess.run(
+        [sys.executable, "-c", code], env=environment, capture_output=True, text=True
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ["torch", "True"]

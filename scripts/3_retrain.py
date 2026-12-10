@@ -14,9 +14,9 @@ device = choose_device()
 from sigpipe.algorithms.inversion.dispersion.petro.silex import SilexModel
 
 from silex.config import SITE, Paths
-from silex.data import load_dataset
+from silex.data import Noise, load_dataset
 from silex.generation import SPLIT_FILE, Split
-from silex.training import plot_history, train
+from silex.training import TRAINING_FILE, plot_history, train
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 logger = logging.getLogger(__name__)
@@ -26,8 +26,8 @@ target_model = "retrained"
 
 epoch_count = 5
 batch_size = 64
-add_noise = True
-"""Retrain on curves with a little Gaussian noise (load_dataset's `noise`)."""
+noise = Noise(standard_deviation=0.01, seed=0)
+"""Retrain on curves with a little Gaussian noise (load_dataset's), saved with the model."""
 
 
 def run() -> None:
@@ -38,7 +38,7 @@ def run() -> None:
     logger.info("Loaded model %s", source_model)
 
     folder = paths.training_data(SITE)
-    dataset = load_dataset(folder, card, model.vocabulary, noise=add_noise)
+    dataset = load_dataset(folder, card, model.vocabulary, noise)
     split = Split.load(folder / SPLIT_FILE)
     training_data, _, _ = dataset.parts(split)
     logger.info(
@@ -52,6 +52,7 @@ def run() -> None:
 
     folder = paths.models / target_model
     model.replace(card=card.replace(name=target_model)).save(folder)
+    result.save(folder / TRAINING_FILE)
     plot_history(result).savefig(folder / "training_history.png", bbox_inches="tight")
     logger.info("Saved the retrained model to %s", folder)
 

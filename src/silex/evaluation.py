@@ -1,12 +1,14 @@
 """A Silex model's scores on a test set: each word's precision, recall and F1 score and their
 means, each sample's accuracy and the confusion matrix, the model decoding as it decodes a field
-curve (sigpipe's SilexModel.decode)."""
+curve (sigpipe's SilexModel.decode); and their figures."""
 
 import math
 
+import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.figure import Figure
 from sigpipe.algorithms.inversion.dispersion.petro.silex import SilexModel
-from sigpipe.objects.inversion.silex import PAD
+from sigpipe.objects.inversion.silex import PAD, Vocabulary
 from sigpipe.objects.model import Array, Model
 from tqdm import tqdm
 
@@ -75,3 +77,27 @@ def evaluate(model: SilexModel, test_data: Dataset) -> EvaluationResult:
         confusion_matrix=confusion_matrix,
         accuracies=accuracies,
     )
+
+
+def plot_accuracies(result: EvaluationResult) -> Figure:
+    """Each test sample's accuracy."""
+    figure, axes = plt.subplots(dpi=200, figsize=(10, 6))
+    axes.scatter(range(len(result.accuracies)), result.accuracies, s=4)
+    axes.set_xlabel("Sample")
+    axes.set_ylabel("Accuracy")
+    axes.set_ylim(0, 1)
+    return figure
+
+
+def plot_confusion_matrix(result: EvaluationResult, vocabulary: Vocabulary) -> Figure:
+    """How often each word of `vocabulary` (a row) was decoded as each (a column), on a
+    logarithmic scale."""
+    words = list(vocabulary.words)
+    figure, axes = plt.subplots(dpi=200, figsize=(12, 10))
+    image = axes.imshow(np.log1p(result.confusion_matrix), cmap="Reds")
+    axes.set_xticks(range(len(words)), words, rotation=90, fontsize=6)
+    axes.set_yticks(range(len(words)), words, fontsize=6)
+    axes.set_xlabel("Decoded")
+    axes.set_ylabel("Target")
+    figure.colorbar(image, ax=axes, label="log1p(count)")
+    return figure
