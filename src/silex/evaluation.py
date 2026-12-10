@@ -57,11 +57,12 @@ def evaluate(model: SilexModel, test_data: Dataset) -> EvaluationResult:
         _ratio(int(hit), int(row - hit))
         for hit, row in zip(hits, confusion_matrix.sum(axis=1), strict=True)
     ]
+    # A word never decoded right (its hits 0, its precision and recall 0) scores NaN as well.
     f1_scores = [
         math.nan
-        if math.isnan(precision) or math.isnan(recall) or precision + recall == 0
+        if math.isnan(precision) or math.isnan(recall) or hit == 0
         else 2 * precision * recall / (precision + recall)
-        for precision, recall in zip(precisions, recalls, strict=True)
+        for hit, precision, recall in zip(hits, precisions, recalls, strict=True)
     ]
     return EvaluationResult(
         accuracy=float(np.nanmean(accuracies)),

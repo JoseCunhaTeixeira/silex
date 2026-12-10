@@ -37,25 +37,29 @@ If you use this software, please cite the paper above (full metadata in
 ## Repository layout
 
 ```
-src/silex/          Core package: config, device, generation, vocab, data,
-                     network, training, evaluation
+src/silex/          Core package: config, device, generation, data, network,
+                     training, evaluation
 scripts/             Thin, directly-runnable entrypoints (data generation,
                      training, retraining, evaluation)
 experiments/grand_est/  Site-specific QC and paper-figure scripts for the
                      Grand_Est field site, the paper's scripts as they ran
 models/              Trained models, a folder each (tracked in git)
 tests/               The generation's samples and curves against a pinned
-                     reference, the bundled model's vocabulary, a dataset
-                     split, trained on and evaluated, the device chosen
+                     reference, a dataset's columns read back from their
+                     sentences (sigpipe's), split, trained on and evaluated,
+                     the device chosen
 input/, output/      Training data and run outputs (gitignored)
 ```
 
-The model used in the paper ships at `models/[202407170928]/`: its network
-(`network.keras`), its card (`card.json`: the band and velocities it was trained on,
-and how its training columns were drawn and their curves computed) and its vocabulary
-(`vocabulary.json`). A model is [sigpipe](https://github.com/JoseCunhaTeixeira/sigpipe)'s
-`SilexModel`, saved and loaded as that folder: one trained here is what sigpipe, and PAC,
-invert with.
+The paper's model, the Grand Est model, has its one home here, `models/[202407170928]/`:
+its network (`network.keras`), its card (`card.json`: the band and velocities it was trained
+on, and how its training columns were drawn and their curves computed) and its vocabulary
+(`vocabulary.json`). sigpipe copies it into its package with
+`python -m sigpipe.silex bundle <silex's folder>`. A model is
+[sigpipe](https://github.com/JoseCunhaTeixeira/sigpipe)'s `SilexModel`, saved and loaded as
+that folder: one trained here is what sigpipe, and PAC, invert with; what its network takes and
+writes (a curve scaled, a soil column's sentence) is stated once, in sigpipe, for its training
+here and its prediction there.
 
 ## Setup
 
@@ -142,7 +146,7 @@ The dev tools come with `uv sync`:
 ```bash
 uv run ruff check && uv run ruff format --check   # lint and format
 uv run pyright                                    # strict type checking (src/, tests/, scripts/)
-uv run pytest                                     # the generation's, the vocabulary's, a training's, the device's
+uv run pytest                                     # the generation's, the dataset's, a training's, the device's
 uv run pre-commit install                         # ruff, pyright and hygiene checks on every commit
 ```
 

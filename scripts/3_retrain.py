@@ -38,15 +38,7 @@ def run() -> None:
     logger.info("Loaded model %s", source_model)
 
     folder = paths.training_data(SITE)
-    dataset = load_dataset(
-        folder,
-        model.vocabulary,
-        card.min_frequency_hz,
-        card.max_frequency_hz,
-        card.min_velocity_m_per_s,
-        card.max_velocity_m_per_s,
-        noise=add_noise,
-    )
+    dataset = load_dataset(folder, card, model.vocabulary, noise=add_noise)
     split = Split.load(folder / SPLIT_FILE)
     training_data, _, _ = dataset.parts(split)
     logger.info(

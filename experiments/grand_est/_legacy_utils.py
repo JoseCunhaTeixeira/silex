@@ -1,7 +1,7 @@
 """Small standalone helpers from the original misc.py that the Grand_Est
 site scripts still need, but that don't belong in the core silex package
-(vocab.py/data.py cover misc.py's other functions -- these three are
-QC/plotting-only). Light, typed port -- behavior unchanged."""
+(sigpipe's Silex objects and data.py cover misc.py's other functions --
+these three are QC/plotting-only). Light, typed port -- behavior unchanged."""
 
 from __future__ import annotations
 

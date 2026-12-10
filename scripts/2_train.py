@@ -13,14 +13,13 @@ from silex.device import choose_device
 device = choose_device()
 
 from sigpipe.algorithms.inversion.dispersion.petro.silex import SilexModel
-from sigpipe.objects.inversion.silex import Generation, SilexCard
+from sigpipe.objects.inversion.silex import generation_vocabulary
 
 from silex.config import SITE, Paths
-from silex.data import load_dataset
-from silex.generation import GENERATION_FILE, SPLIT_FILE, Split
+from silex.data import load_dataset, training_card
+from silex.generation import SPLIT_FILE, Split
 from silex.network import Architecture, build_network
 from silex.training import plot_history, train
-from silex.vocab import build_vocabulary
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 logger = logging.getLogger(__name__)
@@ -36,11 +35,10 @@ def run() -> None:
     logger.info("Keras runs on %s (KERAS_TORCH_DEVICE chooses)", device)
     paths = Paths.from_env()
     folder = paths.training_data(SITE)
-    generation = Generation.load(folder / GENERATION_FILE)
-    vocabulary = build_vocabulary(generation)
-
     logger.info("Loading dataset from %s", folder)
-    dataset = load_dataset(folder, vocabulary, min_frequency_hz, max_frequency_hz)
+    card = training_card(folder, model_name, min_frequency_hz, max_frequency_hz)
+    vocabulary = generation_vocabulary(card.generation)
+    dataset = load_dataset(folder, card, vocabulary)
     split = Split.load(folder / SPLIT_FILE)
     training_data, validation_data, _ = dataset.parts(split)
     logger.info(
@@ -50,19 +48,10 @@ def run() -> None:
         split.test_sample_count,
     )
 
-    card = SilexCard(
-        name=model_name,
-        min_frequency_hz=min_frequency_hz,
-        max_frequency_hz=max_frequency_hz,
-        frequency_step_hz=generation.frequency_step_hz,
-        min_velocity_m_per_s=dataset.min_velocity_m_per_s,
-        max_velocity_m_per_s=dataset.max_velocity_m_per_s,
-        generation=generation,
-    )
     network = build_network(
         Architecture(
             frequency_count=card.frequencies_hz.size,
-            sequence_length=len(vocabulary.forbidden_indices) + 1,
+            sequence_length=vocabulary.sequence_length,
             word_count=len(vocabulary.words),
         )
     )

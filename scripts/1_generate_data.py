@@ -16,7 +16,7 @@ from silex.generation import Split, generate_samples, save_dataset
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 
-# The site's whole ground, as the bundled model's training drew it: its card's generation
+# The site's whole ground, as the paper's model's training drew it: its card's generation
 # (models/[202407170928]), 1_500_000 columns, of which the training kept 1_316_446, their curves
 # unique; each layer's coordination number from 6 to 10, 30 % of its grains' contacts not
 # slipping. A new site gives its own.

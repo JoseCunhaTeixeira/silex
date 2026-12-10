@@ -14,7 +14,7 @@ from sigpipe.algorithms.forward.dispersion.petro import soil_dispersion
 from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.dispersion.dispersion import DispersionCurve
 from sigpipe.objects.grounds.petro_model import PetroModel, SoilType, soil_name
-from sigpipe.objects.inversion.silex import Generation
+from sigpipe.objects.inversion.silex import STEP_MARGIN_FRACTION, Generation
 from sigpipe.objects.model import Model
 from tqdm import tqdm
 
@@ -47,13 +47,15 @@ class Split(Model):
 
 def _drawn_thicknesses(layer_count: int, generation: Generation, rng: random.Random) -> list[float]:
     """`layer_count` thicknesses reaching the generation's `max_depth_m`: all but the last drawn
-    from its thicknesses (with replacement), the last what is left, all drawn again until it lies
-    in (0, `max_depth_m`]; shuffled."""
+    from its thicknesses (with replacement), the last what is left, all drawn again until it is
+    one of them too, `min_thickness_m` at least (within STEP_MARGIN_FRACTION of a step: the
+    generation's grids leave it whole steps from it); shuffled."""
     values_m = generation.thicknesses_m.tolist()
+    least_m = generation.min_thickness_m - STEP_MARGIN_FRACTION * generation.thickness_step_m
     while True:
         thicknesses_m = rng.choices(values_m, k=layer_count - 1)
         last_m = generation.max_depth_m - sum(thicknesses_m)
-        if 0 < last_m <= generation.max_depth_m:
+        if last_m >= least_m:
             thicknesses_m.append(last_m)
             rng.shuffle(thicknesses_m)
             return thicknesses_m

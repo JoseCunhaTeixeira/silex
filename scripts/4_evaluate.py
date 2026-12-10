@@ -34,14 +34,7 @@ def run() -> None:
     logger.info("Loaded model %s", model_name)
 
     folder = paths.training_data(SITE)
-    dataset = load_dataset(
-        folder,
-        model.vocabulary,
-        card.min_frequency_hz,
-        card.max_frequency_hz,
-        card.min_velocity_m_per_s,
-        card.max_velocity_m_per_s,
-    )
+    dataset = load_dataset(folder, card, model.vocabulary)
     _, _, test_data = dataset.parts(Split.load(folder / SPLIT_FILE))
     logger.info("Evaluating on %d test samples", test_data.word_indices.shape[0])
 

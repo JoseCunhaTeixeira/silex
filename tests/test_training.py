@@ -1,5 +1,6 @@
 """A Silex model evaluated on a dataset, and a network trained on one, saved and loaded as a
-Silex model: the bundled model, on columns drawn as its card's generation says."""
+Silex model: the paper's model (its one home models/[202407170928]), on columns drawn as its
+card's generation says."""
 
 from pathlib import Path
 
@@ -17,58 +18,43 @@ MODEL = Path(__file__).parents[1] / "models" / "[202407170928]"
 
 
 @pytest.fixture(scope="module")
-def bundled() -> SilexModel:
+def paper_model() -> SilexModel:
     return SilexModel.load(MODEL)
 
 
 @pytest.fixture(scope="module")
-def dataset_folder(bundled: SilexModel, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    generation = bundled.card.generation.replace(model_count=4)
+def dataset_folder(paper_model: SilexModel, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    generation = paper_model.card.generation.replace(model_count=4)
     folder = tmp_path_factory.mktemp("dataset")
     split = Split(validation_sample_count=1, test_sample_count=1)
     save_dataset(generate_samples(generation, seed=0), generation, split, folder)
     return folder
 
 
-def test_a_model_is_evaluated_on_a_dataset(bundled: SilexModel, dataset_folder: Path) -> None:
-    card = bundled.card
-    dataset = load_dataset(
-        dataset_folder,
-        bundled.vocabulary,
-        card.min_frequency_hz,
-        card.max_frequency_hz,
-        card.min_velocity_m_per_s,
-        card.max_velocity_m_per_s,
-    )
+def test_a_model_is_evaluated_on_a_dataset(paper_model: SilexModel, dataset_folder: Path) -> None:
+    dataset = load_dataset(dataset_folder, paper_model.card, paper_model.vocabulary)
 
-    result = evaluate(bundled, dataset)
+    result = evaluate(paper_model, dataset)
 
     # Each sample's every step compared, a word of its vocabulary each.
     sample_count = dataset.word_indices.shape[0]
     assert result.accuracies.shape == (sample_count,)
     assert int(result.confusion_matrix.sum()) == sample_count * len(
-        bundled.vocabulary.forbidden_indices
+        paper_model.vocabulary.forbidden_indices
     )
     assert 0 <= result.accuracy <= 1
-    assert set(result.precisions_by_word) == set(bundled.vocabulary.words)
+    assert set(result.precisions_by_word) == set(paper_model.vocabulary.words)
 
 
 def test_a_trained_network_is_saved_and_loaded_as_a_silex_model(
-    bundled: SilexModel, dataset_folder: Path, tmp_path: Path
+    paper_model: SilexModel, dataset_folder: Path, tmp_path: Path
 ) -> None:
-    card, vocabulary = bundled.card.replace(name="trained"), bundled.vocabulary
-    dataset = load_dataset(
-        dataset_folder,
-        vocabulary,
-        card.min_frequency_hz,
-        card.max_frequency_hz,
-        card.min_velocity_m_per_s,
-        card.max_velocity_m_per_s,
-    )
+    card, vocabulary = paper_model.card.replace(name="trained"), paper_model.vocabulary
+    dataset = load_dataset(dataset_folder, card, vocabulary)
     network = build_network(
         Architecture(
             frequency_count=card.frequencies_hz.size,
-            sequence_length=len(vocabulary.forbidden_indices) + 1,
+            sequence_length=vocabulary.sequence_length,
             word_count=len(vocabulary.words),
             encoder_embedding_size=8,
             decoder_embedding_size=8,

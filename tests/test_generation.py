@@ -1,40 +1,41 @@
 """The training data's generation on sigpipe's rock physics and dispersion forward: its samples
 and curves as the reference holds them (data/generation_reference.json: ten samples of
 generate_samples(seed=0) and each soil alone, dry and wet, computed by santiludo 0.2.0 and pinned
-at silex 7c39c4a); the bundled model's vocabulary rebuilt from the generation its card holds; a
-dataset written and read back as a model's inputs and targets, and split as saved beside it."""
+at silex 7c39c4a), each column's thicknesses words of its vocabulary; a dataset written and read
+back as a model's inputs and targets through what sigpipe states once for its training and its
+prediction (a curve's scaling, a column's sentence, the column a sentence says), and split as
+saved beside it."""
 
 import json
+import random
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
-from sigpipe.algorithms.inversion.dispersion.petro.catalog import CARD_FILE, VOCABULARY_FILE
-from sigpipe.objects.dispersion.dispersion import DispersionCurve
+from sigpipe.objects.coordinate import POSITION_MARGIN_M
+from sigpipe.objects.dispersion.dispersion import AXIS_MARGIN_IN_STEPS, DispersionCurve
 from sigpipe.objects.grounds.petro_model import PetroModel, SoilType, soil_name
 from sigpipe.objects.grounds.velocity_model import VelocityModel
 from sigpipe.objects.inversion.silex import (
-    END,
-    PAD,
-    START,
-    WATER_TABLE,
     Generation,
-    SilexCard,
-    Vocabulary,
+    column_sentence,
+    generation_vocabulary,
+    scaled_velocities,
+    sentence_column,
 )
 
-from silex.data import load_dataset
+from silex.data import Dataset, load_dataset, training_card
 from silex.generation import (
     NONE,
     ORIGIN,
     SPLIT_FILE,
     Split,
+    draw_column,
     generate_samples,
     save_dataset,
     training_curve,
 )
-from silex.vocab import build_vocabulary
 
 REFERENCE: dict[str, Any] = json.loads(
     (Path(__file__).parent / "data" / "generation_reference.json").read_text(encoding="utf-8")
@@ -69,7 +70,11 @@ GENERATION = Generation(
 # core's arithmetic in SI) may land it in the next bracket, 2e-6 from the reference's at most;
 # sigpipe's curves are float32 besides. Far finer than the millimetre per second DCs.txt keeps.
 ROOT = 2e-6 + float(np.finfo(np.float32).eps)
-MODEL = Path(__file__).parents[1] / "models" / "[202407170928]"
+# DCs.txt keeps each velocity to the millimetre per second: read back within half of it.
+FILE_MARGIN_M_PER_S = 5e-4
+# A thickness's or a depth's word holds it to the centimetre (two decimals): the column a
+# sentence says is the one drawn within half of it.
+WORD_MARGIN_M = 0.005
 SPLIT = Split(validation_sample_count=3, test_sample_count=2)
 
 
@@ -78,19 +83,37 @@ def samples() -> list[tuple[PetroModel, DispersionCurve]]:
     return list(generate_samples(GENERATION, seed=REFERENCE["seed"]))
 
 
+def _dataset(folder: Path) -> Dataset:
+    """The dataset in `folder` as a model trained on it from 15 to 50 Hz takes it."""
+    card = training_card(folder, "trained", 15.0, 50.0)
+    return load_dataset(folder, card, generation_vocabulary(card.generation))
+
+
 def test_the_samples_are_the_references(samples: list[tuple[PetroModel, DispersionCurve]]) -> None:
     assert len(samples) == len(REFERENCE["samples"])
     for (column, curve), pinned in zip(samples, REFERENCE["samples"], strict=True):
         # Pinned as silex wrote them, padded to four layers.
         layers = [index for index, soil in enumerate(pinned["soils"]) if soil != NONE]
         assert [soil_name(soil) for soil in column.soils] == [pinned["soils"][i] for i in layers]
-        assert column.thicknesses_m.tolist() == [pinned["thicknesses_m"][i] for i in layers]
+        np.testing.assert_allclose(
+            column.thicknesses_m,
+            [pinned["thicknesses_m"][i] for i in layers],
+            rtol=0,
+            atol=POSITION_MARGIN_M,
+        )
         assert column.coordination_numbers.tolist() == [
             pinned["coordination_numbers"][i] for i in layers
         ]
         assert column.non_slipping_fractions.tolist() == [0.3] * len(layers)
-        assert column.water_table_depth_m == pinned["water_table_depth_m"]
-        np.testing.assert_array_equal(curve.frequencies_hz, GENERATION.frequencies_hz)
+        assert column.water_table_depth_m == pytest.approx(
+            pinned["water_table_depth_m"], abs=POSITION_MARGIN_M
+        )
+        np.testing.assert_allclose(
+            curve.frequencies_hz,
+            GENERATION.frequencies_hz,
+            rtol=0,
+            atol=AXIS_MARGIN_IN_STEPS * GENERATION.frequency_step_hz,
+        )
         np.testing.assert_allclose(
             curve.velocities_m_per_s, pinned["curve_velocities_m_per_s"], rtol=ROOT
         )
@@ -123,59 +146,84 @@ def test_each_soil_alone_is_the_references(profile: dict[str, Any]) -> None:
     )
 
 
-def test_the_bundled_models_generation_gives_its_vocabulary() -> None:
-    card = SilexCard.load(MODEL / CARD_FILE)
+def test_a_columns_last_layer_is_a_thickness_its_vocabulary_writes() -> None:
+    # Layers 2 m thick at least, in steps of 1 m, down to 10 m: what the others leave of the
+    # depth to the last may be 1 m, none of the generation's thicknesses.
+    generation = GENERATION.replace(min_thickness_m=2.0, thickness_step_m=1.0, max_depth_m=10.0)
+    vocabulary = generation_vocabulary(generation)
+    rng = random.Random(0)
 
-    assert build_vocabulary(card.generation) == Vocabulary.load(MODEL / VOCABULARY_FILE)
+    for _ in range(100):
+        # Refused, naming its word, were one of its thicknesses none the vocabulary writes.
+        column_sentence(draw_column(generation, rng), vocabulary)
 
 
 def test_a_dataset_is_read_back_as_a_models_inputs_and_targets(
     samples: list[tuple[PetroModel, DispersionCurve]], tmp_path: Path
 ) -> None:
-    vocabulary = build_vocabulary(GENERATION)
     save_dataset([*samples, samples[0]], GENERATION, SPLIT, tmp_path)  # its first sample met twice
+    card = training_card(tmp_path, "trained", 15.0, 50.0)
+    vocabulary = generation_vocabulary(GENERATION)
 
-    dataset = load_dataset(tmp_path, vocabulary, 15.0, 50.0)
+    dataset = load_dataset(tmp_path, card, vocabulary)
 
-    # Each curve's velocities from 15 to 50 Hz, scaled from the slowest to the fastest of them
-    # (to the millimetre per second its file keeps them).
+    # The card's velocities, the curves' slowest and fastest from 15 to 50 Hz; each curve there
+    # as the card's network takes it (sigpipe's scaling), to the file's millimetre per second.
     band_velocities_m_per_s = np.array([curve.velocities_m_per_s[10:46] for _, curve in samples])
-    assert dataset.scaled_velocities.shape == (len(samples), 36, 1)
-    assert dataset.min_velocity_m_per_s == pytest.approx(band_velocities_m_per_s.min(), abs=5e-4)
-    assert dataset.max_velocity_m_per_s == pytest.approx(band_velocities_m_per_s.max(), abs=5e-4)
+    assert card.min_velocity_m_per_s == pytest.approx(
+        band_velocities_m_per_s.min(), abs=FILE_MARGIN_M_PER_S
+    )
+    assert card.max_velocity_m_per_s == pytest.approx(
+        band_velocities_m_per_s.max(), abs=FILE_MARGIN_M_PER_S
+    )
+    assert dataset.scaled_velocities.shape == (len(samples), card.frequencies_hz.size, 1)
     np.testing.assert_allclose(
         dataset.scaled_velocities[..., 0],
-        (band_velocities_m_per_s - dataset.min_velocity_m_per_s)
-        / (dataset.max_velocity_m_per_s - dataset.min_velocity_m_per_s),
-        atol=1e-5,
+        scaled_velocities(card, band_velocities_m_per_s),
+        rtol=0,
+        atol=FILE_MARGIN_M_PER_S / (card.max_velocity_m_per_s - card.min_velocity_m_per_s)
+        + float(np.finfo(np.float32).eps),
     )
-    # Each column's sentence: START, its water table, its layers, END, then PAD.
-    for (column, _), indices in zip(samples, dataset.word_indices, strict=True):
-        sentence = [vocabulary.words[index] for index in indices]
-        layers = [
-            word
-            for n, (soil, thickness_m, number) in enumerate(
-                zip(column.soils, column.thicknesses_m, column.coordination_numbers, strict=True),
-                start=1,
-            )
-            for word in (
-                f"[SOIL{n}]",
-                soil_name(soil),
-                f"[THICKNESS{n}]",
-                f"{thickness_m:.2f}",
-                f"[N{n}]",
-                f"{number:.2f}",
-            )
-        ]
-        written = [START, WATER_TABLE, f"{column.water_table_depth_m:.2f}", *layers, END]
-        assert sentence == [*written, *[PAD] * (6 * GENERATION.max_layer_count + 5 - len(written))]
+    # Each drawn column's sentence, which sigpipe reads back as the column drawn.
+    assert dataset.word_indices.shape == (len(samples), vocabulary.sequence_length + 1)
+    for (column, _), sentence in zip(samples, dataset.word_indices, strict=True):
+        read = sentence_column(sentence.tolist(), vocabulary, GENERATION, ORIGIN)
+        assert (read.soils, read.coordination_numbers.tolist()) == (
+            column.soils,
+            column.coordination_numbers.tolist(),
+        )
+        np.testing.assert_allclose(
+            read.thicknesses_m, column.thicknesses_m, rtol=0, atol=WORD_MARGIN_M
+        )
+        assert read.water_table_depth_m == pytest.approx(
+            column.water_table_depth_m, abs=WORD_MARGIN_M
+        )
+
+
+def test_a_bands_edges_are_the_datasets_frequencies_within_a_hundredth_of_their_step(
+    samples: list[tuple[PetroModel, DispersionCurve]], tmp_path: Path
+) -> None:
+    save_dataset(samples, GENERATION, SPLIT, tmp_path)
+
+    # A thousandth of a hertz off 15 and 50 Hz, within a hundredth of the frequencies' 1 Hz step
+    # (AXIS_MARGIN_IN_STEPS): the same band. 15.5 Hz, between two of them, is none of them.
+    card = training_card(tmp_path, "trained", 15.001, 50.001)
+
+    np.testing.assert_allclose(
+        load_dataset(tmp_path, card, generation_vocabulary(GENERATION)).scaled_velocities,
+        _dataset(tmp_path).scaled_velocities,
+        rtol=0,
+        atol=float(np.finfo(np.float32).eps),
+    )
+    with pytest.raises(ValueError, match=r"no 15\.5 Hz"):
+        training_card(tmp_path, "trained", 15.5, 50.5)
 
 
 def test_a_dataset_is_split_as_saved_beside_it(
     samples: list[tuple[PetroModel, DispersionCurve]], tmp_path: Path
 ) -> None:
     save_dataset(samples, GENERATION, SPLIT, tmp_path)
-    dataset = load_dataset(tmp_path, build_vocabulary(GENERATION), 15.0, 50.0)
+    dataset = _dataset(tmp_path)
 
     parts = dataset.parts(Split.load(tmp_path / SPLIT_FILE))
 
@@ -194,7 +242,7 @@ def test_a_dataset_no_larger_than_what_is_held_out_is_refused(
     samples: list[tuple[PetroModel, DispersionCurve]], tmp_path: Path, test_sample_count: int
 ) -> None:
     save_dataset(samples, GENERATION, SPLIT, tmp_path)
-    dataset = load_dataset(tmp_path, build_vocabulary(GENERATION), 15.0, 50.0)
+    dataset = _dataset(tmp_path)
 
     with pytest.raises(ValueError, match="10 samples"):
         dataset.parts(Split(validation_sample_count=3, test_sample_count=test_sample_count))
