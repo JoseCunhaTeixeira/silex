@@ -51,6 +51,10 @@ silex = ["py.typed"]
 [tool.pyright]
 pythonVersion = "3.14"
 typeCheckingMode = "strict"
+# The project's environment, as uv makes it: found by its folder, without running its interpreter
+# (which pyright cannot do on some Windows machines).
+venvPath = "."
+venv = ".venv"
 
 # experiments/grand_est, the paper's scripts as they ran, is left out (here and from ruff below):
 # it was never checked (153 pyright errors, 48 ruff findings).
