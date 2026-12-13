@@ -54,8 +54,8 @@ input/, output/      Training data and run outputs (gitignored)
 The paper's model, the Grand Est model, has its one home here, `models/[202407170928]/`:
 its network (`network.keras`), its card (`card.json`: the band and velocities it was trained
 on, and how its training columns were drawn and their curves computed) and its vocabulary
-(`vocabulary.json`). sigpipe copies it into its package with
-`python -m sigpipe.silex bundle <silex's folder>`. A model is
+(`vocabulary.json`). sigpipe copies it once on a machine, into `~/.local/share/sigpipe/silex`
+(or the folder `SIGPIPE_SILEX_MODELS` names), with `python -m sigpipe.silex bundle <silex's folder>`. A model is
 [sigpipe](https://github.com/JoseCunhaTeixeira/sigpipe)'s `SilexModel`, saved and loaded as
 that folder: one trained here is what sigpipe, and PAC, invert with; what its network takes and
 writes (a curve scaled, a soil column's sentence) is stated once, in sigpipe, for its training
